@@ -108,11 +108,21 @@ public abstract class MinecraftServerMixin implements MinecraftServerExtended {
     }
 
     @Unique
-    private int worldthreader$mainBarrier(WorldThreadingManager manager) {
+    private int worldthreader$mainBarrier(WorldThreadingManager manager, boolean startOfTick) {
         long start = System.nanoTime();
-        int result = manager.tickBarrier();
+        int result = manager.tickBarrier(startOfTick);
         this.worldthreader$mainWaitingNanos += Math.max(0L, System.nanoTime() - start);
         return result;
+    }
+
+    @Inject(method = "tickServer(Ljava/util/function/BooleanSupplier;)V", at = @At("HEAD"), require = 1)
+    public void worldthreader$mainThreadTickStart(CallbackInfo ci) {
+        if (this.worldThreadingManager != null) this.worldThreadingManager.setMainThreadIdleOrPaused(false);
+    }
+
+    @Inject(method = "tickServer(Ljava/util/function/BooleanSupplier;)V", at = @At("RETURN"), require = 1)
+    public void worldthreader$mainThreadTickReturn(CallbackInfo ci) {
+        if (this.worldThreadingManager != null) this.worldThreadingManager.setMainThreadIdleOrPaused(true);
     }
 
     @Override
@@ -166,13 +176,13 @@ public abstract class MinecraftServerMixin implements MinecraftServerExtended {
 		//Start of tick barrier
 		this.worldThreadingManager.setMultiThreadedPhase(true);
 		this.worldthreader$mainTickMultithreaded = true;
-		worldthreader$mainBarrier(this.worldThreadingManager);
+		worldthreader$mainBarrier(this.worldThreadingManager, true);
 
 		//The world threads do work here in parallel
 		// See Redirect target
 
 		//End of tick barrier
-		worldthreader$mainBarrier(this.worldThreadingManager);
+		worldthreader$mainBarrier(this.worldThreadingManager, false);
 		try {
 			this.worldThreadingManager.throwCrashIfPresent();
 		} finally {

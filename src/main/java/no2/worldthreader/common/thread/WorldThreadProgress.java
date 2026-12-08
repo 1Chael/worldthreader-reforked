@@ -10,6 +10,7 @@ public final class WorldThreadProgress {
     private final Thread thread;
     private volatile long lastProgressNanos = System.nanoTime();
     private volatile String phase = "INIT";
+    private volatile boolean startOfTickBarrier;
 
     public WorldThreadProgress(Thread thread) {
         this.thread = thread;
@@ -21,7 +22,13 @@ public final class WorldThreadProgress {
 
     public void touch(String phase) {
         this.phase = phase;
+        this.startOfTickBarrier = false;
         this.lastProgressNanos = System.nanoTime();
+    }
+
+    public void touchBarrier(String phase, boolean startOfTick) {
+        touch(phase);
+        this.startOfTickBarrier = startOfTick;
     }
 
     public long lastProgressNanos() {
@@ -31,5 +38,7 @@ public final class WorldThreadProgress {
     public String phase() {
         return this.phase;
     }
+
+    public boolean atStartOfTickBarrier() { return this.startOfTickBarrier; }
 
 }

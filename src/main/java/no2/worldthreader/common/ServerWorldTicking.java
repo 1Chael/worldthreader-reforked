@@ -36,7 +36,7 @@ public class ServerWorldTicking {
                 //Start of tick barrier
                 FaultInjection.maybeThrow("before-first-barrier", serverWorld.dimension().identifier().toString());
                 worldThreadingManager.statsBeginTick(currentThread); // stats tick; no allocation
-                if (worldThreadingManager.tickBarrier() < 0) {
+                if (worldThreadingManager.tickBarrier(true) < 0) { // start-of-tick barrier
                     worldThreadingManager.statsCancelTick(currentThread);
                     continueMultithreading = false;
                 } else {
@@ -52,7 +52,7 @@ public class ServerWorldTicking {
                         catch (Throwable ignored) {}
                     }
                     //End of tick barrier
-                    if (worldThreadingManager.tickBarrier() < 0) {
+                    if (worldThreadingManager.tickBarrier(false) < 0) {
                         continueMultithreading = false;
                     }
                     worldThreadingManager.statsEndTick(currentThread);

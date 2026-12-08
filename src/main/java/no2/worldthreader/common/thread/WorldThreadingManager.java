@@ -62,6 +62,7 @@ public class WorldThreadingManager implements ExclusiveAccess.Ownership {
 	private final java.util.Map<Thread, WorldThreadHealth> healthByThread = new ConcurrentHashMap<>();
 
 	private boolean isMultiThreadedPhase = false;
+	private volatile boolean mainThreadIdleOrPaused = true; // written outside tick; read by sliced barrier + watchdog
 	private CrashReport crashReport;
 	private volatile long barrierWaitTimeoutNanos = 60_000_000_000L; // default 60s
 	// Debug-only, once/minute metric summary. No per-tick allocation.
@@ -257,6 +258,12 @@ public class WorldThreadingManager implements ExclusiveAccess.Ownership {
 		}
 	}
 
+	/** Barrier progress; no locks, no allocation. No-op on non-world threads. */
+	public void worldthreader$touchBarrier(String phase, boolean startOfTick) {
+		WorldThreadProgress progress = this.progressByThread.get(Thread.currentThread());
+		if (progress != null) progress.touchBarrier(phase, startOfTick);
+	}
+
 	public void startWatchdog(long thresholdNanos, long pollMillis, java.nio.file.Path crashReportsDir) {
 		if (this.watchdog != null) {
 			return;
@@ -319,7 +326,7 @@ public class WorldThreadingManager implements ExclusiveAccess.Ownership {
 						this.exclusiveAccess.reacquirePermits(),
 						holderNotParticipant(),
 						formatAcquisitionStack()),
-				this.worldthreader$health());
+				this.worldthreader$health(), this.mainThreadIdleOrPaused);
 	}
 
 	private boolean holderNotParticipant() {
@@ -433,6 +440,9 @@ public class WorldThreadingManager implements ExclusiveAccess.Ownership {
 		this.isMultiThreadedPhase = value;
 	}
 
+	public void setMainThreadIdleOrPaused(boolean value) { this.mainThreadIdleOrPaused = value; }
+	public boolean isMainThreadIdleOrPaused() { return this.mainThreadIdleOrPaused; }
+
 	public boolean isWorldThread(Thread thread) {
 		return this.worldThreadSet.isWorldThread(thread);
 	}
@@ -488,12 +498,14 @@ public class WorldThreadingManager implements ExclusiveAccess.Ownership {
 		throw new RuntimeException(message, timeout);
 	}
 
-	public int tickBarrier() {
-		return this.barrier(this.tickBarrier);
+	public int tickBarrier() { return tickBarrier(false); }
+
+	public int tickBarrier(boolean startOfTick) {
+		return this.barrier(this.tickBarrier, startOfTick);
 	}
 
 	public void withinTickBarrier() {
-		this.barrier(this.withinTickBarrier);
+		this.barrier(this.withinTickBarrier, false);
 	}
 
 	public boolean shouldKeepTickingThreaded() {
@@ -529,7 +541,9 @@ public class WorldThreadingManager implements ExclusiveAccess.Ownership {
 	 * @param phaser the phaser used
 	 * @return next phaser phase, negative if terminated
 	 */
-	private int barrier(Phaser phaser) {
+	private int barrier(Phaser phaser) { return barrier(phaser, false); }
+
+	private int barrier(Phaser phaser, boolean startOfTick) {
 		boolean reacquire = false;
 		try {
 			this.tryGiveAwayExclusiveWorldAccess();
@@ -539,13 +553,14 @@ public class WorldThreadingManager implements ExclusiveAccess.Ownership {
 				reacquire = true;
 			}
 			int phase = phaser.getPhase();
-			this.worldthreader$touch("barrier-arrive");
+			this.worldthreader$touchBarrier("barrier-arrive", startOfTick);
 			phaser.arrive();
 			long waitStart = System.nanoTime();
 			int nextPhase;
+			boolean idlePausedEligible = startOfTick && phaser == this.tickBarrier;
 			try {
-				nextPhase = phaser.awaitAdvanceInterruptibly(phase,
-						this.barrierWaitTimeoutNanos, java.util.concurrent.TimeUnit.NANOSECONDS);
+				nextPhase = BarrierWait.awaitAdvanceInterruptibly(phaser, phase, this.barrierWaitTimeoutNanos,
+						() -> this.mainThreadIdleOrPaused, idlePausedEligible);
 			} catch (InterruptedException interrupted) {
 				Thread.currentThread().interrupt();
 				this.barrierExpired(phaser, "barrier interrupted");

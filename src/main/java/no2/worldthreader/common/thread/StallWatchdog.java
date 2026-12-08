@@ -29,10 +29,16 @@ public final class StallWatchdog implements Runnable {
 
     public record Snapshot(List<WorldThreadProgress> threads, BarrierState tickBarrier,
                            BarrierState withinTickBarrier, ExclusiveState exclusive,
-                           List<WorldThreadHealth> health) {
+                           List<WorldThreadHealth> health, boolean mainThreadIdleOrPaused) {
+        public Snapshot(List<WorldThreadProgress> threads, BarrierState tickBarrier,
+                        BarrierState withinTickBarrier, ExclusiveState exclusive,
+                        List<WorldThreadHealth> health) {
+            this(threads, tickBarrier, withinTickBarrier, exclusive, health, false);
+        }
+
         public Snapshot(List<WorldThreadProgress> threads, BarrierState tickBarrier,
                         BarrierState withinTickBarrier, ExclusiveState exclusive) {
-            this(threads, tickBarrier, withinTickBarrier, exclusive, List.of());
+            this(threads, tickBarrier, withinTickBarrier, exclusive, List.of(), false);
         }
     }
 
@@ -122,7 +128,10 @@ public final class StallWatchdog implements Runnable {
         List<String> stalledKeys = new ArrayList<>();
         for (WorldThreadProgress p : snapshot.threads()) {
             long elapsed = now - p.lastProgressNanos();
-            if (elapsed >= this.thresholdNanos && !p.thread().getState().equals(Thread.State.TERMINATED)) {
+            boolean pausedIdleStartOfTick = snapshot.mainThreadIdleOrPaused() && p.atStartOfTickBarrier()
+                    && "barrier-arrive".equals(p.phase());
+            if (elapsed >= this.thresholdNanos && !p.thread().getState().equals(Thread.State.TERMINATED)
+                    && !pausedIdleStartOfTick) {
                 stalled.add("  world thread '" + p.thread().getName() + "' phase=" + p.phase()
                         + " no-progress-for=" + (elapsed / 1_000_000_000L) + "s state=" + p.thread().getState());
                 stalledKeys.add("world:" + p.thread().getName());
