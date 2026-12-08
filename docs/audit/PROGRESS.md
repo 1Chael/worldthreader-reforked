@@ -35,3 +35,14 @@ Current `port/26.2`, Worldthreader 3.1.0 MC26.2. No push. `plan.md`.
 - **Not run:** startup stress **20×** (partial 8 + stopped; separate killed attempts not counted), `CONTROL-B/C`, full `CONTROL-A/B/C`, per-tick baseline `%`, other mods/production.
 - Jar `worldthreader-reforked-4.0.0-beta.2+mc26.2.jar`; SHA-256 `59370ca6b59664168088c8c32fa17b0ba395d8cc4c9b0f0e7851f0f93871c21c`.
 - **STOP at G1.** `plan.md` untracked; `agent-generated reports removed in public-clean`.
+
+## Published `4.0.0-beta.2+mc26.2`
+- Released versions: `4.0.0-beta.1` repo checkpoint `9e501c4`; `4.0.0-beta.2+mc26.2`; no other remote releases before publishing.
+- Release branch `release/reforked-beta1-clean` pushed `origin release/reforked-beta1-clean:main`; remote `main` + tag **`v4.0.0-beta.2`**; release commit `a60e9b3`.
+- GitHub **pre-release**: `https://github.com/1Chael/worldthreader-reforked/releases/tag/v4.0.0-beta.2`.
+- Jar `release-artifacts/worldthreader-reforked-4.0.0-beta.2+mc26.2.jar`; SHA-256 `59370ca6b59664168088c8c32fa17b0ba395d8cc4c9b0f0e7851f0f93871c21c`;
+  `sha256sum -c`; GitHub downloaded asset + `cmp`; SHA match. Checksum file `release-artifacts/worldthreader-reforked-4.0.0-beta.2+mc26.2.jar.sha256`.
+- Sources jar not attached. Backups + `checkpoint/pre-release-beta1`, `backup/release-reforked-beta1`, `backup/pre-commands`, local `fix/crash-ownership`, `release-artifacts/`, `plan.md` not pushed. No force-push; no `--all`/`--mirror`; no upstream/PR; no production server changes.
+- **Modrinth:** left to user; `<MODRINTH_PROJECT_URL>` placeholders retained; no `MODRINTH_TOKEN`, project check, upload, edit, or supersede.
+- **Open items:** six paused cases; **R-05**; **R-07..R-10**; **R-11..R-13**; no production run of `4.0.0-beta.2` yet; no claim `CONTROL-A/B/C`, startup 20×, jcstress per-test, per-tick `%`, other-mod/production verification, original-name/slug reservation, original-author approval.
+- Final scan `totalHits=0`, `patternCounts={}`, `claudeFilesRemaining=0`, `evidenceDumpsRemaining=0`, `scan=CLEAN`, no matching values printed. **Local doc update + one push to `main`; STOP before any further push/tag/upload.**
