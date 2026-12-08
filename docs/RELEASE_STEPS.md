@@ -25,7 +25,7 @@ git branch backup/release-reforked-beta1 HEAD
 
 ## 1. Scan result + branch
 
-Full-history scan `git log -p --all`, including `docs/audit/evidence`, found hits; push **orphan** branch, not original:
+Full-history scan `git log -p --all`, including any historical evidence dumps, found hits; push **orphan** branch, not original:
 
 ```bash
 BRANCH=release/reforked-beta1-clean
@@ -37,7 +37,7 @@ git diff --check
 ```
 
 Never rewrite or delete `release/reforked-beta1`, `port/26.2`, `feat/commands-stats`, `checkpoint/pre-release-beta1`,
-`backup/release-reforked-beta1`, `backup/pre-commands`, `origin/*`, `fork/*`, `plan.md`, or `CLAUDE reports removed in public-clean`.
+`backup/release-reforked-beta1`, `backup/pre-commands`, `origin/*`, `fork/*`, `plan.md`, or `agent-generated reports removed in public-clean`.
 
 ## 2. G2 — GitHub rename + push + GitHub pre-release (approval required; DO NOT RUN from this prep)
 

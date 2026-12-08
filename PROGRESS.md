@@ -3,8 +3,8 @@
 No push. `plan.md` untouched. `PORT=26.2`. 
 
 ## Step 1 done
-`docs/audit/evidence/real-crash-active-false/ANALYSIS.md` + `c2me-crash-report.
-txt` + `log-extracts.txt`. **Feasible:** `ACTIVE` readable first `tickChildren`;
+Removed evidence dumps in public-clean; retained short redacted audit summary.
+**Feasible:** `ACTIVE` readable first `tickChildren`;
 `WorldThreadingManager` lazy; no startup config. 
 
 ## Next
@@ -18,7 +18,8 @@ build 43/0; jcstress OK; smoke OK. `REPORT.md`.
 
 
 ## Essential Commands dimension change
-Evidence `docs/audit/evidence/essential-commands-dimension/`. `ANALYSIS.md`. No code changed; no root cause proven. Need latest.log + live repro.
+Evidence dumps removed in public-clean; retained short redacted audit summary.
+No code changed; no root cause proven. Need latest.log + live repro.
 
 ## EC source read
 Tag 0.41.0-mc26.2 read. H1 stale player INFERRED; not reproduced; no red; no fix.

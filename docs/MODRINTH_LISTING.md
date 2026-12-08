@@ -63,6 +63,9 @@ Invalid config uses defaults + one warning. `activeAtStart=false` starts single-
 ### Known issues + unverified
 
 - Beta; no full production-stability guarantee; no benchmark claims; measure on your hardware + workload.
+- **C2ME chunk-system rewrite crashed on one large production server (cause unverified); disabling it is recommended**
+  (`c2me-rewrites-chunk-system`).
+- **A crash can fail the shutdown save, so keep backups.**
 - Six paused fault-injection hang cases; R-05; R-07..R-10; R-11..R-13; full hang matrix; `CONTROL-A/B/C`;
   `CONTROL-A` preflight passed; **not full** `CONTROL-A/B/C` matrix.
 - Clean build + jcstress + 3-dim smoke + startup stress results must be quoted only from actual runs;

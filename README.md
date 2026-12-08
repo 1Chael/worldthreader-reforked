@@ -66,6 +66,9 @@ or stop currently running world threads. Runtime changes to legacy `worldthreade
 ## Known issues
 
 - Beta; no full production-stability guarantee. Original Worldthreader conflicts.
+- **C2ME chunk-system rewrite crashed on one large production server (cause unverified); disabling it is recommended**
+  (`c2me-rewrites-chunk-system`).
+- **A crash can fail the shutdown save, so keep backups.**
 - Six paused fault-injection hang cases; R-05; R-07..R-10; R-11..R-13.
 - Large-modpack, other-mod, C2ME, VMP, Lithium, Ledger, ServerCore, Vanish, Arcade, Spark, production retests only partly tested.
 - **Ledger** / other non-participant threads can see mid-tick state under Fix A; correct serialization belongs upstream.

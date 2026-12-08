@@ -34,4 +34,4 @@ Current `port/26.2`, Worldthreader 3.1.0 MC26.2. No push. `plan.md`.
 - Verification `clean build`, `cleanJcstress jcstress`, smoke 3D, `CONTROL-A`; **90 test-METHODS / 0**; jar id/version + 71 mixins; inert `FaultInjection`; artifact inspection; secret + local-path scan; jar-only Fabric API server 3D + `info` + `stats`.
 - **Not run:** startup stress **20×** (partial 8 + stopped; separate killed attempts not counted), `CONTROL-B/C`, full `CONTROL-A/B/C`, per-tick baseline `%`, other mods/production.
 - Jar `worldthreader-reforked-4.0.0-beta.1+mc26.2.jar`; SHA-256 `2a9b2b5563ff43643028df509bb1cdfa21cb193c3d82f92649e216106e268923`.
-- **STOP at G1.** `plan.md` + `CLAUDE reports removed in public-clean` untracked.
+- **STOP at G1.** `plan.md` untracked; `agent-generated reports removed in public-clean`.
