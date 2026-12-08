@@ -41,6 +41,7 @@ public class WorldThreadingManager implements ExclusiveAccess.Ownership {
 	private volatile boolean debug = INITIAL_FALSE;
 
 	private final MinecraftServer server;
+	private final Thread serverThread;
 	private final Phaser tickBarrier;
 	private final Phaser withinTickBarrier;
 	private final WorldThreadSet worldThreadSet;
@@ -75,6 +76,7 @@ public class WorldThreadingManager implements ExclusiveAccess.Ownership {
 		WorldThreaderMod.initializeBeforeThreading(server);
 
 		this.server = server;
+		this.serverThread = server.getRunningThread();
 		this.tickBarrier = new Phaser();
 		this.withinTickBarrier = new Phaser();
 		this.tickBarrier.register();
@@ -482,6 +484,7 @@ public class WorldThreadingManager implements ExclusiveAccess.Ownership {
 		try { if (this.watchdog != null) this.watchdog.reportNow(message); } catch (Throwable ignored) {}
 		java.util.concurrent.TimeoutException timeout = new java.util.concurrent.TimeoutException(message);
 		this.safeHandleCrash(CrashReport.forThrowable(timeout, "Worldthreader bounded wait expired"), timeout);
+		restoreOwnershipToServerThread();
 		throw new RuntimeException(message, timeout);
 	}
 
@@ -501,6 +504,7 @@ public class WorldThreadingManager implements ExclusiveAccess.Ownership {
 		this.tickBarrier.forceTermination();
 		this.withinTickBarrier.forceTermination();
 		this.exclusiveAccess.terminate(); // Fix B
+		restoreOwnershipToServerThread();
 	}
 
 	public void threadingSafePoint() {
@@ -640,6 +644,10 @@ public class WorldThreadingManager implements ExclusiveAccess.Ownership {
 		resetOwnershipOfAllThreadOwnedObjects();
 	}
 
+	private void restoreOwnershipToServerThread() {
+		if (this.serverThread != null) setOwnershipOfAllThreadOwnedObjects(this.serverThread);
+	}
+
 	private void setOwnershipOfAllThreadOwnedObjects(Thread currentThread) {
 		this.worldThreadSet.forEachOwned((owner, threadOwnedObjects) -> {
 			for (ThreadOwnedObject threadOwnedObject : threadOwnedObjects) {
@@ -691,6 +699,7 @@ public class WorldThreadingManager implements ExclusiveAccess.Ownership {
 			try { this.worldthreader$markFailed(Thread.currentThread(), crashReport.getException()); } catch (Throwable ignored) {}
 			this.crashReport.addCategory("Crashing while already crashing").setDetail("Crash Report", crashReport);
 		}
+		restoreOwnershipToServerThread();
 	}
 
 	public void throwCrashIfPresent() {
