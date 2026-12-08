@@ -6,7 +6,7 @@
 **Worldthreader Reforked** keeps Worldthreader's per-dimension parallel ticking while adding reliability, diagnostics,
 `/worldthreader` controls, per-dimension + main timing statistics, bounded waits, safe cleanup, and persistent configuration.
 Java packages remain `no2.worldthreader`; Fabric mod id is `worldthreader_reforked`; command root remains `/worldthreader`.
-**It conflicts with original `worldthreader`; only one may be installed.** Version `4.0.0-beta.1+mc26.2`.
+**It conflicts with original `worldthreader`; only one may be installed.** Version `4.0.0-beta.2+mc26.2`.
 
 ## What differs from upstream Worldthreader
 
@@ -66,9 +66,9 @@ or stop currently running world threads. Runtime changes to legacy `worldthreade
 ## Known issues
 
 - Beta; no full production-stability guarantee. Original Worldthreader conflicts.
-- **C2ME chunk-system rewrite crashed on one large production server (cause unverified); disabling it is recommended**
-  (`c2me-rewrites-chunk-system`).
+- **A crash could throw a secondary C2ME `Async update chunks` error because thread ownership was not restored; fixed in the next build.**
 - **A crash can fail the shutdown save, so keep backups.**
+- **beta.1 could crash an empty paused server after `boundedWaitSeconds`; workaround: raise `boundedWaitSeconds` in the config or disable `pause-when-empty-seconds` in `server.properties`.**
 - Six paused fault-injection hang cases; R-05; R-07..R-10; R-11..R-13.
 - Large-modpack, other-mod, C2ME, VMP, Lithium, Ledger, ServerCore, Vanish, Arcade, Spark, production retests only partly tested.
 - **Ledger** / other non-participant threads can see mid-tick state under Fix A; correct serialization belongs upstream.

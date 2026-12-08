@@ -2,8 +2,8 @@
 
 Project URL: `<MODRINTH_PROJECT_URL>`
 Title: **Worldthreader Reforked**  
-Version name/number: **4.0.0-beta.1**  
-Artifact version: **4.0.0-beta.1+mc26.2**  
+Version name/number: **4.0.0-beta.2**
+Artifact version: **4.0.0-beta.2+mc26.2**
 Channel: **BETA**  
 License: **MIT**  
 Original copyright: retained; modifications © 1Chael; `Worldthreader Reforked is a modified fork of Worldthreader by 2No2Name.`
@@ -63,9 +63,9 @@ Invalid config uses defaults + one warning. `activeAtStart=false` starts single-
 ### Known issues + unverified
 
 - Beta; no full production-stability guarantee; no benchmark claims; measure on your hardware + workload.
-- **C2ME chunk-system rewrite crashed on one large production server (cause unverified); disabling it is recommended**
-  (`c2me-rewrites-chunk-system`).
+- **A crash could throw a secondary C2ME `Async update chunks` error because thread ownership was not restored; fixed in the next build.**
 - **A crash can fail the shutdown save, so keep backups.**
+- **beta.1 could crash an empty paused server after `boundedWaitSeconds`; workaround: raise `boundedWaitSeconds` in the config or disable `pause-when-empty-seconds` in `server.properties`.**
 - Six paused fault-injection hang cases; R-05; R-07..R-10; R-11..R-13; full hang matrix; `CONTROL-A/B/C`;
   `CONTROL-A` preflight passed; **not full** `CONTROL-A/B/C` matrix.
 - Clean build + jcstress + 3-dim smoke + startup stress results must be quoted only from actual runs;
@@ -94,17 +94,17 @@ Report this fork's bugs here; do not report unrelated mods until reproduced with
 
 ### Version entry
 
-- **Name:** Worldthreader Reforked 4.0.0-beta.1
-- **Number:** 4.0.0-beta.1
+- **Name:** Worldthreader Reforked 4.0.0-beta.2
+- **Number:** 4.0.0-beta.2
 - **Channel:** BETA
-- **Changelog:** see `CHANGELOG.md` `4.0.0-beta.1+mc26.2`
+- **Changelog:** see `CHANGELOG.md` `4.0.0-beta.2+mc26.2`
 - **Game versions:** 26.2
 - **Loaders:** Fabric
 - **Dependencies:** Fabric API required; Fabric Loader 0.19.1+; Java 25
-- **Primary file:** `worldthreader-reforked-4.0.0-beta.1+mc26.2.jar`
-- **Local jar path:** `release-artifacts/worldthreader-reforked-4.0.0-beta.1+mc26.2.jar`
-- **SHA-256:** `2a9b2b5563ff43643028df509bb1cdfa21cb193c3d82f92649e216106e268923`
-- **Sources jar:** `build/libs/worldthreader-reforked-4.0.0-beta.1+mc26.2-sources.jar` (optional; verify before upload)
+- **Primary file:** `worldthreader-reforked-4.0.0-beta.2+mc26.2.jar`
+- **Local jar path:** `release-artifacts/worldthreader-reforked-4.0.0-beta.2+mc26.2.jar`
+- **SHA-256:** `59370ca6b59664168088c8c32fa17b0ba395d8cc4c9b0f0e7851f0f93871c21c`
+- **Sources jar:** `build/libs/worldthreader-reforked-4.0.0-beta.2+mc26.2-sources.jar` (optional; verify before upload)
 - **Source:** `https://github.com/1Chael/worldthreader-reforked`
 - **Issues:** `https://github.com/1Chael/worldthreader-reforked/issues`
 - **Wiki:** `https://github.com/1Chael/worldthreader-reforked/wiki`

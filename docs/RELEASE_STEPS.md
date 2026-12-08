@@ -1,4 +1,4 @@
-# Release steps — Worldthreader Reforked 4.0.0-beta.1+mc26.2
+# Release steps — Worldthreader Reforked 4.0.0-beta.2+mc26.2
 
 Prepare-only checkpoint. **Nothing below has been run.** Requires explicit approval at G1/G2/G3. No tokens in this file.
 
@@ -7,12 +7,12 @@ Prepare-only checkpoint. **Nothing below has been run.** Requires explicit appro
 ```bash
 cd /path/to/worldthreader   # your fork checkout; NOT upstream
 git status --short
-JAR=release-artifacts/worldthreader-reforked-4.0.0-beta.1+mc26.2.jar
-SOURCES=build/libs/worldthreader-reforked-4.0.0-beta.1+mc26.2-sources.jar
+JAR=release-artifacts/worldthreader-reforked-4.0.0-beta.2+mc26.2.jar
+SOURCES=build/libs/worldthreader-reforked-4.0.0-beta.2+mc26.2-sources.jar
 test -f "$JAR"
 sha256sum "$JAR"
-# expected SHA-256: 2a9b2b5563ff43643028df509bb1cdfa21cb193c3d82f92649e216106e268923
-sha256sum -c release-artifacts/worldthreader-reforked-4.0.0-beta.1+mc26.2.jar.sha256
+# expected SHA-256: 59370ca6b59664168088c8c32fa17b0ba395d8cc4c9b0f0e7851f0f93871c21c
+sha256sum -c release-artifacts/worldthreader-reforked-4.0.0-beta.2+mc26.2.jar.sha256
 unzip -l "$JAR" | head
 ```
 
@@ -52,11 +52,11 @@ git remote set-url fork https://github.com/1Chael/worldthreader-reforked.git   #
 
 # Push orphan/clean branch; no force-push. Replace `origin` with `fork` for this checkout if appropriate.
 git push -u origin "$BRANCH"
-git tag v4.0.0-beta.1
-git push origin v4.0.0-beta.1                 # `checkpoint/pre-release-beta1` remains local
-gh release create v4.0.0-beta.1 \
+git tag v4.0.0-beta.2
+git push origin v4.0.0-beta.2                 # `checkpoint/pre-release-beta1` remains local
+gh release create v4.0.0-beta.2 \
   --prerelease \
-  --title "Worldthreader Reforked 4.0.0-beta.1" \
+  --title "Worldthreader Reforked 4.0.0-beta.2" \
   --notes-file docs/MODRINTH_LISTING.md \
   "$JAR"
 # Add optional `"$SOURCES"` to the `gh release create` argument list only after verifying it.
@@ -68,9 +68,9 @@ Requirement commands verbatim for your setup:
 gh repo rename worldthreader-reforked
 git remote set-url origin <new-url>
 git push ...
-git tag v4.0.0-beta.1
-git push origin v4.0.0-beta.1
-gh release create v4.0.0-beta.1 --prerelease ... <jar>    # fill your CLI details; no token printing
+git tag v4.0.0-beta.2
+git push origin v4.0.0-beta.2
+gh release create v4.0.0-beta.2 --prerelease ... <jar>    # fill your CLI details; no token printing
 ```
 
 GitHub rename consequences to check before pushing:
@@ -90,11 +90,11 @@ Project `<MODRINTH_PROJECT_URL>`.
   `Worldthreader Reforked is a modified fork of Worldthreader by 2No2Name.`; unofficial fork; original author `2No2Name`;
   original source `https://github.com/2No2Name/worldthreader`; new source/issues/wiki `https://github.com/1Chael/worldthreader-reforked`;
   contact `1Chael`; no impersonation; conflict original `worldthreader`.
-- **Version entry:** name `Worldthreader Reforked 4.0.0-beta.1`; number `4.0.0-beta.1`; **BETA** channel;
-  release type pre-release; game versions `26.2`; loader `Fabric`; version `4.0.0-beta.1+mc26.2`;
-  changelog `CHANGELOG.md` `4.0.0-beta.1+mc26.2`; dependencies **Fabric API required**; Fabric Loader `0.19.1+`;
+- **Version entry:** name `Worldthreader Reforked 4.0.0-beta.2`; number `4.0.0-beta.2`; **BETA** channel;
+  release type pre-release; game versions `26.2`; loader `Fabric`; version `4.0.0-beta.2+mc26.2`;
+  changelog `CHANGELOG.md` `4.0.0-beta.2+mc26.2`; dependencies **Fabric API required**; Fabric Loader `0.19.1+`;
   Java 25; Fabric API `0.152.2+26.2` or newer 26.2; conflict original `worldthreader`.
-- **Primary file:** `worldthreader-reforked-4.0.0-beta.1+mc26.2.jar`; local `release-artifacts/...`; **SHA-256 `2a9b2b5563ff43643028df509bb1cdfa21cb193c3d82f92649e216106e268923`**;
+- **Primary file:** `worldthreader-reforked-4.0.0-beta.2+mc26.2.jar`; local `release-artifacts/...`; **SHA-256 `59370ca6b59664168088c8c32fa17b0ba395d8cc4c9b0f0e7851f0f93871c21c`**;
   verify SHA before upload; sources jar optional; no test-only classes or private data.
 - **Environment:** server **required**; client **unsupported/optional**; verify Modrinth environment matches
   `fabric.mod.json environment="*"` + project recommendation; server-side installation enough.

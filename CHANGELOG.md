@@ -2,6 +2,26 @@ Worldthreader 3.1.0 for 26.2.x is the first release for 26.2.
 Please report any issues you encounter to the [issue tracker of worldthreader](https://github.com/2No2Name/worldthreader/issues). As worldthreader likely comes with massive mod compatibility issues, please do not report crashes and issues to other mods' issue trackers before confirming the issue without worldthreader.
 
 
+## 4.0.0-beta.2+mc26.2 — Worldthreader Reforked
+
+**BETA / EXPERIMENTAL. Unofficial fork. Back up your world.**
+
+### Fixes
+- Crash cleanup restores `Level.thread`, `ServerChunkCache.mainThread`, and all owned objects to the Server thread on
+  `terminate`, `handleCrash`, `barrierExpired`; uncaught + shutdown route through them; no Fix A/B changes.
+- Paused + idle + empty server no longer times out or reports false stalls at **start-of-tick `tickBarrier`**.
+  Sliced bounded wait checks `mainThreadIdleOrPaused`; waits inside `tickChildren`, end-of-tick, `withinTickBarrier`,
+  and main-inside-tick remain bounded. No locks, hot-path exclusive access, per-tick allocation, or normal tick change.
+- A crash could throw a secondary C2ME `Async update chunks` error because thread ownership was not restored; fixed in this build.
+- `activeAtStart` remains start-time only.
+
+### Known issues
+- A crash can fail the shutdown save, so keep backups.
+- **beta.1** could crash an empty paused server after `boundedWaitSeconds`; workaround: raise `boundedWaitSeconds` in
+  the config or disable `pause-when-empty-seconds` in `server.properties`.
+- Six paused fault-injection hang cases; R-05; R-07..R-10; R-11..R-13; production + other-mod verification not complete.
+
+
 ## 4.0.0-beta.1+mc26.2 — Worldthreader Reforked
 
 **BETA / EXPERIMENTAL. Unofficial fork. Back up your world. Not production-stable without testing. Conflicts with original `worldthreader`.**

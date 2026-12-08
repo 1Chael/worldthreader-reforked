@@ -28,10 +28,10 @@ Current `port/26.2`, Worldthreader 3.1.0 MC26.2. No push. `plan.md`.
 - **UNVERIFIED:** full per-tick baseline overhead + `%`, exact `stats reset` headless output in ad-hoc probe, production bisect, other mods, full hang matrix, `CONTROL-B/C`, jcstress per-test iteration count. `CONTROL-A` passed.
 
 ## Release prep `release/reforked-beta1`
-- Renamed **Worldthreader Reforked**; id `worldthreader_reforked`; version **4.0.0-beta.1+mc26.2**; original Java package + `/worldthreader`.
+- Renamed **Worldthreader Reforked**; id `worldthreader_reforked`; version **4.0.0-beta.2+mc26.2**; original Java package + `/worldthreader`.
 - Resources/mixins/accesswidener/config/logger/thread/watchdog/startup renamed; conflict original `worldthreader`; legacy `worldthreader:active=false` migration test; neutral icon; MIT + original + 1Chael credit; original repo links.
 - Publishing plugin + upstream IDs/tokens + project IDs disabled; commented placeholders only; no push/tag/GitHub rename/upload.
 - Verification `clean build`, `cleanJcstress jcstress`, smoke 3D, `CONTROL-A`; **90 test-METHODS / 0**; jar id/version + 71 mixins; inert `FaultInjection`; artifact inspection; secret + local-path scan; jar-only Fabric API server 3D + `info` + `stats`.
 - **Not run:** startup stress **20×** (partial 8 + stopped; separate killed attempts not counted), `CONTROL-B/C`, full `CONTROL-A/B/C`, per-tick baseline `%`, other mods/production.
-- Jar `worldthreader-reforked-4.0.0-beta.1+mc26.2.jar`; SHA-256 `2a9b2b5563ff43643028df509bb1cdfa21cb193c3d82f92649e216106e268923`.
+- Jar `worldthreader-reforked-4.0.0-beta.2+mc26.2.jar`; SHA-256 `59370ca6b59664168088c8c32fa17b0ba395d8cc4c9b0f0e7851f0f93871c21c`.
 - **STOP at G1.** `plan.md` untracked; `agent-generated reports removed in public-clean`.
