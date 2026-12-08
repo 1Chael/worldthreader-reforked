@@ -1,0 +1,206 @@
+plugins {
+    id 'net.fabricmc.fabric-loom' version '1.16-SNAPSHOT'
+    id 'maven-publish'
+    // Disabled upstream publishing for Worldthreader Reforked. // id "me.modmuss50.mod-publish-plugin" version "2.1.0"
+    id "io.github.reyerizo.gradle.jcstress" version "1.0.0"
+    id "com.github.spotbugs" version "6.5.13"
+    id "net.ltgt.errorprone" version "5.2.0"
+}
+
+version = project.mod_version
+group = project.maven_group
+
+base {
+    archivesName = project.archives_base_name
+}
+
+repositories {
+    // Add repositories to retrieve artifacts from in here.
+    // You should only use this when depending on other mods because
+    // Loom adds the essential maven repositories to download Minecraft and libraries from automatically.
+    // See https://docs.gradle.org/current/userguide/declaring_repositories.html
+    // for more information about repositories.
+}
+
+dependencies {
+    // To change the versions see the gradle.properties file
+    minecraft "com.mojang:minecraft:${project.minecraft_version}"
+    implementation "net.fabricmc:fabric-loader:${project.loader_version}"
+
+    // Fabric API. This is technically optional, but you probably want it anyway.
+    //Worldthreader requires fabric gamerule api v1
+    implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_version}"
+
+    implementation fabricApi.module("fabric-gametest-api-v1", project.fabric_version)
+
+    // Unit tests run through Fabric Loader JUnit so that mixins are applied to the
+    // Minecraft classes, exactly as they are at runtime.
+    testImplementation "net.fabricmc:fabric-loader-junit:${project.loader_version}"
+    testImplementation platform("org.junit:junit-bom:5.14.4")
+    testImplementation "org.junit.jupiter:junit-jupiter"
+    testRuntimeOnly "org.junit.platform:junit-platform-launcher"
+
+    // Static analysis is report-only (see docs/audit/STATIC_ANALYSIS.md).
+    errorprone "com.google.errorprone:error_prone_core:2.52.0"
+}
+
+test {
+    useJUnitPlatform()
+}
+
+sourceSets {
+    gametest {
+        java.srcDir("src/gametest/java")
+        resources.srcDir("src/gametest/resources")
+
+        compileClasspath += main.compileClasspath
+        runtimeClasspath += main.runtimeClasspath
+        compileClasspath += main.output
+        runtimeClasspath += main.output
+    }
+
+    // JCStress discovers tests in src/jcstress/java and needs the main output + Minecraft
+    // classpath (the publication-race test uses Minecraft's UniquelyIdentifyable).
+    jcstress {
+        compileClasspath += main.compileClasspath
+        runtimeClasspath += main.runtimeClasspath
+        compileClasspath += main.output
+        runtimeClasspath += main.output
+    }
+}
+
+tasks.named('processGametestResources') {
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+}
+
+loom {
+    accessWidenerPath = file("src/main/resources/worldthreader_reforked.accesswidener")
+
+    runs {
+        gametestServer {
+            server()
+            name = "GameTest Server"
+            vmArg("-Dfabric-api.gametest")
+            runDir("run/gametestServer")
+            source(sourceSets.gametest)
+        }
+
+        gametestClient {
+            client()
+            name = "GameTest Client"
+            vmArg("-Dfabric-api.gametest")
+            runDir("run/gametestClient")
+            source(sourceSets.gametest)
+        }
+    }
+
+    mods {
+        register("worldthreader_reforked-gametest") {
+            sourceSet(sourceSets.gametest)
+        }
+    }
+}
+
+processResources {
+    inputs.property "version", project.version
+
+    filesMatching("fabric.mod.json") {
+        expand "version": project.version
+    }
+}
+
+tasks.withType(JavaCompile).configureEach {
+    it.options.release = 25
+    // Report-only: static analysis must not break the normal build.
+    it.options.errorprone {
+        allErrorsAsWarnings = true
+        disableWarningsInGeneratedCode = true
+    }
+}
+
+spotbugs {
+    ignoreFailures = true
+    effort = "max"
+    reportLevel = "low"
+}
+
+tasks.withType(com.github.spotbugs.snom.SpotBugsTask).configureEach {
+    reports {
+        html.required = true
+        xml.required = true
+    }
+}
+
+java {
+    // Loom will automatically attach sourcesJar to a RemapSourcesJar task and to the "build" task
+    // if it is present.
+    // If you remove this line, sources will not be generated.
+    withSourcesJar()
+
+    sourceCompatibility = JavaVersion.VERSION_25
+    targetCompatibility = JavaVersion.VERSION_25
+}
+
+jar {
+    from("LICENSE") {
+        rename { "${it}_${project.base.archivesName.get()}"}
+    }
+}
+
+// configure the maven publication
+publishing {
+    publications {
+        create("mavenJava", MavenPublication) {
+            artifactId = project.archives_base_name
+            from components.java
+        }
+    }
+
+    // See https://docs.gradle.org/current/userguide/publishing_maven.html for information on how to set up publishing.
+    repositories {
+        // Add repositories to publish to here.
+        // Notice: This block does NOT have the same function as the block in the top level.
+        // The repositories here will be used for publishing your artifact, not for
+        // retrieving dependencies.
+    }
+}
+
+// Publishing disabled for Worldthreader Reforked. No upstream project IDs, tokens, or publishing destinations.
+// Commented template only; fill placeholders separately and verify plugin API before enabling. Never commit tokens.
+// publishMods {
+//     changelog = rootProject.file("CHANGELOG.md").getText().trim()
+//     type = "BETA" // placeholder release type
+//     file = jar.archiveFile
+//     modrinth("modrinthFabric") {
+//         projectId = "<your-modrinth-project-id>"
+//         minecraftVersions.add("26.2")
+//         modLoaders.add("fabric")
+//         version = "4.0.0-beta.1"
+//         displayName = "Worldthreader Reforked 4.0.0-beta.1 for Fabric"
+//     }
+// }
+
+tasks.register("printMinecraftVersion") {
+    doLast {
+        println project.minecraft_version
+    }
+}
+
+tasks.register("printModVersion") {
+    doLast {
+        println project.mod_version
+    }
+}
+
+// Mixin hotswap, debug flags
+afterEvaluate {
+    loom.runs.configureEach {
+        // https://fabricmc.net/wiki/tutorial:mixin_hotswaps
+        def mixinJar = configurations.compileClasspath.files.find { it.name.contains("sponge-mixin") }
+        if (mixinJar != null) {
+            vmArg("-javaagent:${mixinJar}")
+        }
+        vmArg("-Dmixin.debug.export=true")
+        vmArg("-Dmixin.debug=true")
+    }
+}

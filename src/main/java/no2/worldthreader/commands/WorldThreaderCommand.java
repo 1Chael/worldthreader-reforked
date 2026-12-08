@@ -1,0 +1,269 @@
+package no2.worldthreader.commands;
+
+import com.mojang.brigadier.Command;
+import com.mojang.brigadier.CommandDispatcher;
+import com.mojang.brigadier.arguments.BoolArgumentType;
+import com.mojang.brigadier.builder.LiteralArgumentBuilder;
+import com.mojang.brigadier.context.CommandContext;
+import com.mojang.brigadier.suggestion.Suggestions;
+import com.mojang.brigadier.suggestion.SuggestionsBuilder;
+import com.mojang.brigadier.tree.LiteralCommandNode;
+import net.fabricmc.loader.api.FabricLoader;
+import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.commands.Commands;
+import net.minecraft.commands.arguments.IdentifierArgument;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
+import net.minecraft.server.MinecraftServer;
+import no2.worldthreader.WorldThreaderMixinPlugin;
+import no2.worldthreader.WorldThreaderMod;
+import no2.worldthreader.common.StartupCompatReport;
+import no2.worldthreader.common.WorldThreaderConfig;
+import no2.worldthreader.common.mixin_support.interfaces.MinecraftServerExtended;
+import no2.worldthreader.common.thread.WorldThreadHealth;
+import no2.worldthreader.common.thread.WorldThreadingManager;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.CompletableFuture;
+
+/** `/worldthreader` command; all reads are snapshots; never runs on world threads. */
+public final class WorldThreaderCommand {
+
+    public record DimensionThreadInfo(String dimension, String threadName, WorldThreadHealth.State state) {}
+
+    public record InfoSnapshot(
+            String version, String mcVersion, boolean active, boolean configuredActive, int boundedWaitSeconds,
+            List<String> riskyLoaded, int mixinsDeclared, int mixinsApplied, int mixinsSkipped, int mixinsFailed,
+            List<DimensionThreadInfo> dimensions) {}
+
+    private WorldThreaderCommand() {}
+
+    public static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
+        LiteralArgumentBuilder<CommandSourceStack> root = Commands.literal("worldthreader")
+                .requires(source -> Commands.LEVEL_GAMEMASTERS.check(source.permissions()))
+                .executes(WorldThreaderCommand::help);
+
+        root.then(Commands.literal("info").executes(WorldThreaderCommand::info));
+        root.then(Commands.literal("help").executes(WorldThreaderCommand::help));
+        root.then(Commands.literal("watchdog").executes(WorldThreaderCommand::watchdog));
+        root.then(Commands.literal("active")
+                .executes(WorldThreaderCommand::showActive)
+                .then(Commands.argument("value", BoolArgumentType.bool())
+                        .suggests(WorldThreaderCommand::suggestBooleans)
+                        .executes(WorldThreaderCommand::setActive)));
+        root.then(Commands.literal("debug")
+                .executes(WorldThreaderCommand::showDebug)
+                .then(Commands.argument("value", BoolArgumentType.bool())
+                        .suggests(WorldThreaderCommand::suggestBooleans)
+                        .executes(WorldThreaderCommand::setDebug)));
+
+        LiteralArgumentBuilder<CommandSourceStack> stats = Commands.literal("stats").executes(WorldThreaderCommand::statsAll);
+        stats.then(Commands.literal("reset").executes(WorldThreaderCommand::statsReset));
+        stats.then(Commands.argument("dimension", IdentifierArgument.id())
+                .suggests(WorldThreaderCommand::suggestDimensions)
+                .executes(WorldThreaderCommand::statsDimension));
+        root.then(stats);
+
+        LiteralCommandNode<CommandSourceStack> registered = dispatcher.register(root);
+        // Keep a stable root; no aliases that would duplicate permission checks.
+        assert registered != null;
+    }
+
+    public static String renderHelp() {
+        return """
+                /worldthreader info - version, mode, dimensions, waits, compatibility
+                /worldthreader active [true|false] - next-start mode; never changes running mode
+                /worldthreader debug [true|false] - live per-server debug
+                /worldthreader stats - per-dimension timing table
+                /worldthreader stats reset - clear rolling + total windows
+                /worldthreader stats <dimension> - one dimension
+                /worldthreader watchdog - stall threshold + last report
+                /worldthreader help""";
+    }
+
+    public static String renderInactive() {
+        return "threading inactive; single-threaded; no world threads";
+    }
+
+    public static String renderInfo(InfoSnapshot s) {
+        StringBuilder sb = new StringBuilder(384);
+        sb.append("Worldthreader Reforked ").append(s.version()).append(" | MC ").append(s.mcVersion()).append('\n');
+        sb.append("mode=").append(s.active() ? "multithreaded" : "single-threaded")
+                .append("; configuredNextStart=").append(s.configuredActive() ? "multithreaded" : "single-threaded");
+        if (!s.active()) sb.append("; threading inactive");
+        sb.append("; boundedWait=").append(s.boundedWaitSeconds()).append("s").append('\n');
+        sb.append("mixins=").append(s.mixinsApplied()).append('/').append(s.mixinsDeclared()).append(" applied")
+                .append("; skipped=").append(s.mixinsSkipped()).append("; failed=").append(s.mixinsFailed()).append('\n');
+        sb.append("riskyLoaded=").append(s.riskyLoaded().isEmpty() ? "none" : String.join(", ", s.riskyLoaded())).append('\n');
+        if (s.active()) {
+            if (s.dimensions().isEmpty()) sb.append("no dimensions").append('\n');
+            for (DimensionThreadInfo d : s.dimensions()) {
+                sb.append(d.dimension()).append(" | ").append(d.threadName()).append(" | ").append(d.state()).append('\n');
+            }
+        } else {
+            sb.append(renderInactive()).append('\n');
+        }
+        return sb.toString().trim();
+    }
+
+    public static String renderWatchdog(boolean active, int thresholdSeconds, String lastReportPath) {
+        String last = lastReportPath == null || lastReportPath.isBlank() ? "none" : lastReportPath;
+        String status = active ? "" : renderInactive() + "; ";
+        return status + "threshold=" + thresholdSeconds + "s; lastReport=" + last;
+    }
+
+    private static int help(CommandContext<CommandSourceStack> context) {
+        return reply(context, renderHelp());
+    }
+
+    private static int info(CommandContext<CommandSourceStack> context) {
+        MinecraftServer server = context.getSource().getServer();
+        return reply(context, renderInfo(infoSnapshot(server)));
+    }
+
+    private static InfoSnapshot infoSnapshot(MinecraftServer server) {
+        WorldThreadingManager manager = manager(server);
+        boolean active = activeAtStart(server);
+        List<DimensionThreadInfo> dimensions = new ArrayList<>();
+        if (manager != null) {
+            for (WorldThreadHealth h : manager.worldthreader$health()) {
+                dimensions.add(new DimensionThreadInfo(h.dimension(), h.threadName(), h.state()));
+            }
+        }
+        WorldThreaderMixinPlugin plugin = WorldThreaderMixinPlugin.activePlugin;
+        int applied = plugin == null ? 0 : plugin.appliedMixins().size();
+        int declared = plugin == null ? 0 : plugin.knownMixins().size() / 2;
+        int skipped = plugin == null ? 0 : plugin.skippedMixins().size();
+        int failed = plugin == null ? 0 : plugin.mixinApplyErrors().size();
+        return new InfoSnapshot(worldthreaderVersion(), server.getServerVersion(), active, configuredActive(server),
+                boundedWaitSeconds(server, manager), StartupCompatReport.riskyLoaded(), declared, applied, skipped, failed, dimensions);
+    }
+
+    private static int showActive(CommandContext<CommandSourceStack> context) {
+        MinecraftServer server = context.getSource().getServer();
+        boolean running = activeAtStart(server);
+        boolean configured = configuredActive(server);
+        return reply(context, "running=" + mode(running) + "; configuredNextStart=" + mode(configured) + "; restart required to change");
+    }
+
+    private static int setActive(CommandContext<CommandSourceStack> context) {
+        boolean value = BoolArgumentType.getBool(context, "value");
+        MinecraftServer server = context.getSource().getServer();
+        boolean running = activeAtStart(server);
+        if (server instanceof MinecraftServerExtended ext) {
+            WorldThreaderConfig config = ext.worldthreader$getConfig();
+            config.setActiveAtStart(value);
+            config.save();
+        }
+        return reply(context, "saved; takes effect after restart; currently running as " + mode(running));
+    }
+
+    private static int showDebug(CommandContext<CommandSourceStack> context) {
+        return reply(context, "debug=" + debug(context.getSource().getServer()));
+    }
+
+    private static int setDebug(CommandContext<CommandSourceStack> context) {
+        boolean value = BoolArgumentType.getBool(context, "value");
+        setDebug(context.getSource().getServer(), value);
+        return reply(context, "debug=" + value + "; live; saved for next start");
+    }
+
+    private static int statsAll(CommandContext<CommandSourceStack> context) {
+        return stats(context, null);
+    }
+
+    private static int statsDimension(CommandContext<CommandSourceStack> context) {
+        Identifier id = IdentifierArgument.getId(context, "dimension");
+        return stats(context, id.toString());
+    }
+
+    private static int stats(CommandContext<CommandSourceStack> context, String dimension) {
+        MinecraftServer server = context.getSource().getServer();
+        WorldThreadingManager manager = manager(server);
+        if (manager == null) return reply(context, renderInactive());
+        return reply(context, manager.statsReport(dimension));
+    }
+
+    private static int statsReset(CommandContext<CommandSourceStack> context) {
+        WorldThreadingManager manager = manager(context.getSource().getServer());
+        if (manager == null) return reply(context, renderInactive());
+        manager.resetStats();
+        return reply(context, "stats reset; rolling + since-start windows cleared");
+    }
+
+    private static int watchdog(CommandContext<CommandSourceStack> context) {
+        MinecraftServer server = context.getSource().getServer();
+        WorldThreadingManager manager = manager(server);
+        int threshold = 15;
+        String last = null;
+        if (manager != null) {
+            threshold = (int) (manager.watchdogThresholdNanos() / 1_000_000_000L);
+            last = manager.lastStallReportPath();
+        }
+        return reply(context, renderWatchdog(manager != null, threshold, last));
+    }
+
+    private static CompletableFuture<Suggestions> suggestBooleans(CommandContext<CommandSourceStack> context, SuggestionsBuilder builder) {
+        String remaining = builder.getRemainingLowerCase();
+        if ("true".startsWith(remaining)) builder.suggest("true");
+        if ("false".startsWith(remaining)) builder.suggest("false");
+        return builder.buildFuture();
+    }
+
+    private static CompletableFuture<Suggestions> suggestDimensions(CommandContext<CommandSourceStack> context, SuggestionsBuilder builder) {
+        MinecraftServer server = context.getSource().getServer();
+        String remaining = builder.getRemainingLowerCase();
+        for (String id : dimensionIds(server)) {
+            if (id.toLowerCase().startsWith(remaining)) builder.suggest(id);
+        }
+        return builder.buildFuture();
+    }
+
+    private static List<String> dimensionIds(MinecraftServer server) {
+        List<String> ids = new ArrayList<>();
+        if (server == null) return ids;
+        for (var level : server.getAllLevels()) ids.add(level.dimension().identifier().toString());
+        return ids;
+    }
+
+    private static int boundedWaitSeconds(MinecraftServer server, WorldThreadingManager manager) {
+        if (manager != null) return (int) (manager.barrierWaitTimeoutNanos() / 1_000_000_000L);
+        if (server instanceof MinecraftServerExtended ext) return ext.worldthreader$getConfig().boundedWaitSeconds();
+        return WorldThreaderConfig.DEFAULT_BOUNDED_WAIT_SECONDS;
+    }
+
+    private static boolean configuredActive(MinecraftServer server) {
+        return server instanceof MinecraftServerExtended ext && ext.worldthreader$getConfig().activeAtStart();
+    }
+
+    private static boolean activeAtStart(MinecraftServer server) {
+        return server instanceof MinecraftServerExtended ext && ext.worldthreader$activeAtStart();
+    }
+
+    private static boolean debug(MinecraftServer server) {
+        return server instanceof MinecraftServerExtended ext && ext.worldthreader$isDebug();
+    }
+
+    private static void setDebug(MinecraftServer server, boolean value) {
+        if (server instanceof MinecraftServerExtended ext) ext.worldthreader$setDebug(value);
+    }
+
+    private static WorldThreadingManager manager(MinecraftServer server) {
+        return server instanceof MinecraftServerExtended ext ? ext.worldthreader$getThreadingManager() : null;
+    }
+
+    private static String mode(boolean active) { return active ? "multithreaded" : "single-threaded"; }
+
+    private static String worldthreaderVersion() {
+        try {
+            return FabricLoader.getInstance().getModContainer(WorldThreaderMod.MOD_ID)
+                    .map(c -> c.getMetadata().getVersion().getFriendlyString()).orElse("unknown");
+        } catch (Throwable ignored) { return "unknown"; }
+    }
+
+    private static int reply(CommandContext<CommandSourceStack> context, String message) {
+        context.getSource().sendSuccess(() -> Component.literal(message), false);
+        return Command.SINGLE_SUCCESS;
+    }
+}

@@ -1,0 +1,75 @@
+package no2.worldthreader.common.thread;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/** Chat/stall/debug rendering for already-captured snapshots; command-thread allocations OK. */
+public final class DimensionStatsRenderer {
+
+    public record MainSnapshot(RollingWindow.Snapshot waitingForWorldThreads, RollingWindow.Snapshot ownWork) {}
+
+    private DimensionStatsRenderer() {}
+
+    public static String render(List<DimensionStats.Snapshot> dimensions, MainSnapshot main, String dimensionFilter) {
+        List<DimensionStats.Snapshot> shown = new ArrayList<>();
+        for (DimensionStats.Snapshot s : dimensions) {
+            if (dimensionFilter == null || dimensionFilter.equals(s.dimension())) shown.add(s);
+        }
+        if (shown.isEmpty()) {
+            return dimensionFilter == null ? renderInactive() : "no stats for dimension " + dimensionFilter;
+        }
+
+        StringBuilder sb = new StringBuilder(512);
+        sb.append("dimension | tick ms avg/max | wait ms avg | exclusive ms | idle %").append('\n');
+        double sumComputeMean = 0.0D;
+        double maxComputeMean = 0.0D;
+        double sumBarrierMean = 0.0D;
+        for (DimensionStats.Snapshot s : shown) {
+            RollingWindow.Snapshot c = s.compute();
+            RollingWindow.Snapshot b = s.barrierWait();
+            RollingWindow.Snapshot e = s.exclusiveWait();
+            double cMean = c.mean();
+            double bMean = b.mean();
+            double idle = cMean + bMean <= 0.0D ? 0.0D : (bMean * 100.0D / (cMean + bMean));
+            sb.append(s.dimension()).append(" | ")
+                    .append(fmt(ms(c.mean()))).append('/').append(fmt(ms(c.max()))).append(" | ")
+                    .append(fmt(ms(b.mean()))).append(" | ").append(fmt(ms(e.mean()))).append(" | ").append(fmt(idle)).append('\n');
+            // `share` + speedup derived from per-dimension means.
+            sumComputeMean += cMean;
+            if (cMean > maxComputeMean) maxComputeMean = cMean;
+            sumBarrierMean += bMean;
+        }
+        double speedup = maxComputeMean <= 0.0D ? 1.0D : sumComputeMean / maxComputeMean;
+        double totalIdle = sumComputeMean + sumBarrierMean <= 0.0D ? 0.0D : sumBarrierMean * 100.0D / (sumComputeMean + sumBarrierMean);
+        sb.append("total dimensions=").append(shown.size()).append("; speedupEstimate=").append(fmt(speedup))
+                .append("x (indicative); idle%=").append(fmt(totalIdle));
+        if (sumComputeMean > 0.0D) {
+            // Print dimension shares only when caller rendered a full per-dim table? Filtered uses available shown only.
+            sb.append("; share");
+            for (DimensionStats.Snapshot s : shown) {
+                sb.append(' ').append(s.dimension()).append('=').append(fmt(s.compute().mean() * 100.0D / sumComputeMean)).append('%');
+            }
+        }
+        if (main != null && main.waitingForWorldThreads() != null) {
+            sb.append('\n').append("main waitingAvgMs=").append(fmt(ms(main.waitingForWorldThreads().mean())))
+                    .append("; mainOwnWorkAvgMs=").append(fmt(ms(main.ownWork().mean())))
+                    .append("; mainSinceStartTicks=").append(main.waitingForWorldThreads().ticks());
+        }
+        // Since-start totals, still no allocation on tick.
+        long totalTicks = 0; long totalCompute = 0; long totalBarrier = 0; long totalExclusiveWait = 0; long totalExclusiveHold = 0;
+        for (DimensionStats.Snapshot s : shown) {
+            totalTicks += s.totalTicks(); totalCompute += s.totalComputeNanos(); totalBarrier += s.totalBarrierWaitNanos();
+            totalExclusiveWait += s.totalExclusiveWaitNanos(); totalExclusiveHold += s.totalExclusiveHoldNanos();
+        }
+        sb.append('\n').append("sinceStart ticks=").append(totalTicks)
+                .append("; computeMs=").append(ms(totalCompute)).append("; barrierMs=").append(ms(totalBarrier))
+                .append("; exclusiveWaitMs=").append(ms(totalExclusiveWait)).append("; exclusiveHoldMs=").append(ms(totalExclusiveHold));
+        // Rolling last ~1200 ticks (1 min) + since-start; `stats reset` clears both.
+        return sb.toString();
+    }
+
+    public static String renderInactive() { return "threading inactive"; }
+
+    private static double ms(long nanos) { return nanos / 1_000_000.0D; }
+    private static String fmt(double value) { return String.format(java.util.Locale.ROOT, "%.3f", value); }
+}

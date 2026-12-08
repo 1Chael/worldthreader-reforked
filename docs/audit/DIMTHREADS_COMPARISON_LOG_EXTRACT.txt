@@ -1,0 +1,26 @@
+[07:22:38] [worldthreader-stall-watchdog/WARN]: Worldthreader stall watchdog:
+=== Worldthreader stall report 2026-12-07T07:22:38.795434786Z ===
+threshold-nanos=15000000000
+-- stalled world threads --
+  world thread 'worldthreader_minecraft:the_nether' phase=barrier-arrive no-progress-for=15s state=WAITING
+  world thread 'worldthreader_minecraft:overworld' phase=barrier-arrive no-progress-for=15s state=WAITING
+  world thread 'worldthreader_minecraft:the_end' phase=barrier-arrive no-progress-for=15s state=WAITING
+-- JDK findDeadlockedThreads --
+  (none)
+-- barrier tickBarrier --
+  phase=9802 registered=4 arrived=3 unarrived=1 terminated=false
+-- barrier withinTickBarrier --
+  phase=29406 registered=3 arrived=0 unarrived=3 terminated=false
+-- exclusive world access --
+  holder=null
+  threadsRequestingExclusiveWorldAccess=0
+  yieldingLevels.availablePermits=3
+  reacquireLevels.availablePermits=0
+-- per-thread state --
+  worldthreader_minecraft:the_nether phase=barrier-arrive lastProgressNanos=3066712291995 state=WAITING
+  worldthreader_minecraft:overworld phase=barrier-arrive lastProgressNanos=3066712287256 state=WAITING
+  worldthreader_minecraft:the_end phase=barrier-arrive lastProgressNanos=3066712287186 state=WAITING
+-- ThreadMXBean.dumpAllThreads(true,true) --
+"Reference Handler" daemon prio=10 Id=23 RUNNABLE
+	at java.base@25.0.5/java.lang.ref.Reference.waitForReferencePendingList(Native Method)
+	at java.base@25.0.5/java.lang.ref.Reference.processPendingReferences(Unknown Source)

@@ -1,0 +1,77 @@
+# Mixin inventory: DimThreads vs Worldthreader
+
+Worldthreader active **71**. DimThreads active 8 + `IntegerValueAccessor`; see `DIMTHREADS_COMPARISON`. No code reused.
+
+| Worldthreader mixin | Target | Source |
+|---|---|---|
+| `core.MinecraftServerMixin` | `MinecraftServer` | `src/main/java/no2/worldthreader/mixin/core/MinecraftServerMixin.java` |
+| `core.ServerLevelMixin` | `ServerLevel` | `src/main/java/no2/worldthreader/mixin/core/ServerLevelMixin.java` |
+| `debug.ServerChunkCacheMixin` | `ServerChunkCache` | `src/main/java/no2/worldthreader/mixin/debug/ServerChunkCacheMixin.java` |
+| `dimension_change.ServerLevelMixin` | `ServerLevel` | `src/main/java/no2/worldthreader/mixin/dimension_change/ServerLevelMixin.java` |
+| `dimension_change.arrival.EntityMixin` | `Entity` | `src/main/java/no2/worldthreader/mixin/dimension_change/arrival/EntityMixin.java` |
+| `dimension_change.arrival.ItemEntityMixin` | `ItemEntity` | `src/main/java/no2/worldthreader/mixin/dimension_change/arrival/ItemEntityMixin.java` |
+| `dimension_change.arrival.NetherPortalBlockMixin` | `NetherPortalBlock` | `src/main/java/no2/worldthreader/mixin/dimension_change/arrival/NetherPortalBlockMixin.java` |
+| `dimension_change.arrival.PrimedTntMixin` | `PrimedTnt` | `src/main/java/no2/worldthreader/mixin/dimension_change/arrival/PrimedTntMixin.java` |
+| `dimension_change.arrival.ServerPlayerMixin` | `ServerPlayer` | `src/main/java/no2/worldthreader/mixin/dimension_change/arrival/ServerPlayerMixin.java` |
+| `dimension_change.arrival.ThrownEnderpearlMixin` | `ThrownEnderpearl` | `src/main/java/no2/worldthreader/mixin/dimension_change/arrival/ThrownEnderpearlMixin.java` |
+| `dimension_change.departure.EntityMixin` | `Entity` | `src/main/java/no2/worldthreader/mixin/dimension_change/departure/EntityMixin.java` |
+| `dimension_change.departure.FallingBlockEntityMixin` | `FallingBlockEntity` | `src/main/java/no2/worldthreader/mixin/dimension_change/departure/FallingBlockEntityMixin.java` |
+| `dimension_change.departure.ServerPlayerMixin` | `ServerPlayer` | `src/main/java/no2/worldthreader/mixin/dimension_change/departure/ServerPlayerMixin.java` |
+| `dimension_change.departure.position.NetherPortalBlockMixin` | `NetherPortalBlock` | `src/main/java/no2/worldthreader/mixin/dimension_change/departure/position/NetherPortalBlockMixin.java` |
+| `dimension_change.departure.triggers.EndPortalBlockMixin` | `EndPortalBlock` | `src/main/java/no2/worldthreader/mixin/dimension_change/departure/triggers/EndPortalBlockMixin.java` |
+| `dimension_change.departure.triggers.NetherPortalBlockMixin` | `NetherPortalBlock` | `src/main/java/no2/worldthreader/mixin/dimension_change/departure/triggers/NetherPortalBlockMixin.java` |
+| `dimension_change.departure.triggers.ender_pearl.ProjectileMixin` | `Projectile` | `src/main/java/no2/worldthreader/mixin/dimension_change/departure/triggers/ender_pearl/ProjectileMixin.java` |
+| `dimension_change.departure.triggers.ender_pearl.ServerPlayerMixin` | `ServerPlayer` | `src/main/java/no2/worldthreader/mixin/dimension_change/departure/triggers/ender_pearl/ServerPlayerMixin.java` |
+| `dimension_change.departure.triggers.ender_pearl.ThrownEnderpearlMixin` | `ThrownEnderpearl` | `src/main/java/no2/worldthreader/mixin/dimension_change/departure/triggers/ender_pearl/ThrownEnderpearlMixin.java` |
+| `dimension_change.player.instance_swap.PlayerListMixin` | `PlayerList` | `src/main/java/no2/worldthreader/mixin/dimension_change/player/instance_swap/PlayerListMixin.java` |
+| `dimension_change.player.instance_swap.ServerGamePacketListenerImplMixin` | `ServerGamePacketListenerImpl` | `src/main/java/no2/worldthreader/mixin/dimension_change/player/instance_swap/ServerGamePacketListenerImplMixin.java` |
+| `dimension_change.player.instance_swap.ServerPlayerMixin` | `ServerPlayer` | `src/main/java/no2/worldthreader/mixin/dimension_change/player/instance_swap/ServerPlayerMixin.java` |
+| `dimension_change.recover_failure.EntityMixin` | `Entity` | `src/main/java/no2/worldthreader/mixin/dimension_change/recover_failure/EntityMixin.java` |
+| `dimension_change.recover_failure.LivingEntityMixin` | `LivingEntity` | `src/main/java/no2/worldthreader/mixin/dimension_change/recover_failure/LivingEntityMixin.java` |
+| `dimension_change.recover_failure.ServerPlayerMixin` | `ServerPlayer` | `src/main/java/no2/worldthreader/mixin/dimension_change/recover_failure/ServerPlayerMixin.java` |
+| `entity_id_wireless_redstone_fix.ServerLevelMixin` | `ServerLevel` | `src/main/java/no2/worldthreader/mixin/entity_id_wireless_redstone_fix/ServerLevelMixin.java` |
+| `entity_id_wireless_redstone_fix.ServerWorldMixin` | `ServerLevel` | `src/main/java/no2/worldthreader/mixin/entity_id_wireless_redstone_fix/ServerWorldMixin.java` |
+| `exclusive_world_access.MinecraftServerMixin` | `MinecraftServer` | `src/main/java/no2/worldthreader/mixin/exclusive_world_access/MinecraftServerMixin.java` |
+| `fixes.anger.NeutralMobMixin` | `NeutralMob` | `src/main/java/no2/worldthreader/mixin/fixes/anger/NeutralMobMixin.java` |
+| `fixes.entity_reference.EntityLookupMixin` | `EntityLookup` | `src/main/java/no2/worldthreader/mixin/fixes/entity_reference/EntityLookupMixin.java` |
+| `fixes.entity_reference.EntityReferenceMixin` | `EntityReference` | `src/main/java/no2/worldthreader/mixin/fixes/entity_reference/EntityReferenceMixin.java` |
+| `fixes.entity_reference.PersistentEntitySectionManagerAccessor` | `PersistentEntitySectionManager` | `src/main/java/no2/worldthreader/mixin/fixes/entity_reference/PersistentEntitySectionManagerAccessor.java` |
+| `fixes.entity_reference.ServerLevelAccessor` | `ServerLevel` | `src/main/java/no2/worldthreader/mixin/fixes/entity_reference/ServerLevelAccessor.java` |
+| `fixes.last_hurt_by_mob.LivingEntityMixin` | `LivingEntity` | `src/main/java/no2/worldthreader/mixin/fixes/last_hurt_by_mob/LivingEntityMixin.java` |
+| `fixes.leash.LeashableMixin` | `Leashable` | `src/main/java/no2/worldthreader/mixin/fixes/leash/LeashableMixin.java` |
+| `safepoints.ServerLevelMixin` | `ServerLevel` | `src/main/java/no2/worldthreader/mixin/safepoints/ServerLevelMixin.java` |
+| `thread_ownership.ServerChunkCacheMixin` | `ServerChunkCache` | `src/main/java/no2/worldthreader/mixin/thread_ownership/ServerChunkCacheMixin.java` |
+| `thread_ownership.WorldMixin` | `Level` | `src/main/java/no2/worldthreader/mixin/thread_ownership/WorldMixin.java` |
+| `threading_compatibility.EntityReferenceMixin` | `EntityReference` | `src/main/java/no2/worldthreader/mixin/threading_compatibility/EntityReferenceMixin.java` |
+| `threading_compatibility.EntitySelectorMixin` | `EntitySelector` | `src/main/java/no2/worldthreader/mixin/threading_compatibility/EntitySelectorMixin.java` |
+| `threading_compatibility.FishingRodItemMixin` | `FishingRodItem` | `src/main/java/no2/worldthreader/mixin/threading_compatibility/FishingRodItemMixin.java` |
+| `threading_compatibility.GameruleCommandMixin` | `GameRuleCommand` | `src/main/java/no2/worldthreader/mixin/threading_compatibility/GameruleCommandMixin.java` |
+| `threading_compatibility.MinecraftServerMixin` | `MinecraftServer` | `src/main/java/no2/worldthreader/mixin/threading_compatibility/MinecraftServerMixin.java` |
+| `threading_compatibility.PlayerListMixin` | `PlayerList` | `src/main/java/no2/worldthreader/mixin/threading_compatibility/PlayerListMixin.java` |
+| `threading_compatibility.RedstoneTorchBlockMixin` | `RedstoneTorchBlock` | `src/main/java/no2/worldthreader/mixin/threading_compatibility/RedstoneTorchBlockMixin.java` |
+| `threading_compatibility.SensorMixin` | `Sensor` | `src/main/java/no2/worldthreader/mixin/threading_compatibility/SensorMixin.java` |
+| `threading_compatibility.ServerPlayerMixin` | `ServerPlayer` | `src/main/java/no2/worldthreader/mixin/threading_compatibility/ServerPlayerMixin.java` |
+| `threading_compatibility.ServerTickRateManagerMixin` | `ServerTickRateManager` | `src/main/java/no2/worldthreader/mixin/threading_compatibility/ServerTickRateManagerMixin.java` |
+| `threading_compatibility.block_behavior.OptionalDispenseItemBehaviorMixin` | `OptionalDispenseItemBehavior` | `src/main/java/no2/worldthreader/mixin/threading_compatibility/block_behavior/OptionalDispenseItemBehaviorMixin.java` |
+| `threading_compatibility.block_behavior.RedstoneWireBlockMixin` | `RedStoneWireBlock` | `src/main/java/no2/worldthreader/mixin/threading_compatibility/block_behavior/RedstoneWireBlockMixin.java` |
+| `threading_compatibility.block_behavior.patterns.CarvedPumpkinBlockMixin` | `CarvedPumpkinBlock` | `src/main/java/no2/worldthreader/mixin/threading_compatibility/block_behavior/patterns/CarvedPumpkinBlockMixin.java` |
+| `threading_compatibility.block_behavior.patterns.EndPortalFrameBlockMixin` | `EndPortalFrameBlock` | `src/main/java/no2/worldthreader/mixin/threading_compatibility/block_behavior/patterns/EndPortalFrameBlockMixin.java` |
+| `threading_compatibility.block_behavior.patterns.WitherSkullBlockMixin` | `WitherSkullBlock` | `src/main/java/no2/worldthreader/mixin/threading_compatibility/block_behavior/patterns/WitherSkullBlockMixin.java` |
+| `threading_compatibility.commands.WeatherCommandMixin` | `WeatherCommand` | `src/main/java/no2/worldthreader/mixin/threading_compatibility/commands/WeatherCommandMixin.java` |
+| `threading_compatibility.commands.WhitelistCommandMixin` | `WhitelistCommand` | `src/main/java/no2/worldthreader/mixin/threading_compatibility/commands/WhitelistCommandMixin.java` |
+| `threading_compatibility.commands.WorldBorderCommandMixin` | `WorldBorderCommand` | `src/main/java/no2/worldthreader/mixin/threading_compatibility/commands/WorldBorderCommandMixin.java` |
+| `threading_compatibility.fixes.dedicated_server_console.DedicatedServer$ConsoleHandlerThreadMixin` | `net.minecraft.server.dedicated.DedicatedServer$1` | `src/main/java/no2/worldthreader/mixin/threading_compatibility/fixes/dedicated_server_console/DedicatedServer$ConsoleHandlerThreadMixin.java` |
+| `threading_compatibility.fixes.dedicated_server_console.DedicatedServerMixin` | `DedicatedServer` | `src/main/java/no2/worldthreader/mixin/threading_compatibility/fixes/dedicated_server_console/DedicatedServerMixin.java` |
+| `threading_compatibility.fixes.poi.ServerLevelMixin` | `ServerLevel` | `src/main/java/no2/worldthreader/mixin/threading_compatibility/fixes/poi/ServerLevelMixin.java` |
+| `threadsafe_scoreboard.ObjectiveMixin` | `Objective` | `src/main/java/no2/worldthreader/mixin/threadsafe_scoreboard/ObjectiveMixin.java` |
+| `threadsafe_scoreboard.PlayerScoresMixin` | `PlayerScores` | `src/main/java/no2/worldthreader/mixin/threadsafe_scoreboard/PlayerScoresMixin.java` |
+| `threadsafe_scoreboard.ScoreboardCommandMixin` | `ScoreboardCommand` | `src/main/java/no2/worldthreader/mixin/threadsafe_scoreboard/ScoreboardCommandMixin.java` |
+| `threadsafe_scoreboard.ScoreboardMixin` | `Scoreboard` | `src/main/java/no2/worldthreader/mixin/threadsafe_scoreboard/ScoreboardMixin.java` |
+| `threadsafe_scoreboard.ScoreboardSaveDataMixin` | `ScoreboardSaveData` | `src/main/java/no2/worldthreader/mixin/threadsafe_scoreboard/ScoreboardSaveDataMixin.java` |
+| `threadsafe_scoreboard.ScoreMixin` | `Score` | `src/main/java/no2/worldthreader/mixin/threadsafe_scoreboard/ScoreMixin.java` |
+| `threadsafe_scoreboard.ServerScoreboardMixin` | `ServerScoreboard` | `src/main/java/no2/worldthreader/mixin/threadsafe_scoreboard/ServerScoreboardMixin.java` |
+| `threadsafe_scoreboard.atomic_arithmetic.OperationArgument$SimpleOperationMixin` | `net/minecraft/commands/arguments/OperationArgument$SimpleOperation` | `src/main/java/no2/worldthreader/mixin/threadsafe_scoreboard/atomic_arithmetic/OperationArgument$SimpleOperationMixin.java` |
+| `threadsafe_scoreboard.atomic_arithmetic.Scoreboard$ScoreAccessMixin` | `net/minecraft/world/scores/Scoreboard$1` | `src/main/java/no2/worldthreader/mixin/threadsafe_scoreboard/atomic_arithmetic/Scoreboard$ScoreAccessMixin.java` |
+| `threadsafe_scoreboard.teams.PlayerTeamMixin` | `PlayerTeam` | `src/main/java/no2/worldthreader/mixin/threadsafe_scoreboard/teams/PlayerTeamMixin.java` |
+| `threadsafe_scoreboard.teams.ScoreboardMixin` | `Scoreboard` | `src/main/java/no2/worldthreader/mixin/threadsafe_scoreboard/teams/ScoreboardMixin.java` |
+| `threadsafe_scoreboard.teams.ServerScoreboardMixin` | `ServerScoreboard` | `src/main/java/no2/worldthreader/mixin/threadsafe_scoreboard/teams/ServerScoreboardMixin.java` |

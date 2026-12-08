@@ -1,0 +1,39 @@
+{
+  "schemaVersion": 1,
+  "id": "worldthreader_reforked",
+  "version": "${version}",
+  "name": "Worldthreader Reforked",
+  "description": "Experimental unofficial fork of Worldthreader by 2No2Name; adds per-dimension stats and reliability fixes.",
+  "license": "MIT",
+  "authors": [
+    "2No2Name",
+    "1Chael"
+  ],
+  "contact": {
+    "homepage": "https://github.com/1Chael/worldthreader-reforked",
+    "sources": "https://github.com/1Chael/worldthreader-reforked",
+    "issues": "https://github.com/1Chael/worldthreader-reforked/issues",
+    "modrinth": "https://modrinth.com/project/worldthreader-reforked",
+    "original-source": "https://github.com/2No2Name/worldthreader",
+    "original-author": "2No2Name"
+  },
+  "environment": "*",
+  "entrypoints": {
+    "main": [
+      "no2.worldthreader.WorldThreaderMod"
+    ]
+  },
+  "mixins": [
+    "worldthreader_reforked.mixins.json"
+  ],
+  "accessWidener": "worldthreader_reforked.accesswidener",
+  "depends": {
+    "minecraft": [
+      "26.2.x"
+    ]
+  },
+  "conflicts": {
+    "worldthreader": "*"
+  },
+  "icon": "assets/worldthreader_reforked/icon.png"
+}
