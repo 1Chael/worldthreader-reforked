@@ -31,6 +31,7 @@ import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
+import org.spongepowered.asm.mixin.gen.Invoker;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
@@ -41,6 +42,14 @@ import java.util.Objects;
 
 @Mixin(Entity.class)
 public abstract class EntityMixin implements EntityExtended {
+
+	@Invoker("getSharedFlag")
+	public abstract boolean worldthreader$getSharedFlag(int flag);
+
+	@Unique
+	public boolean worldthreader$isSharedFlagOnFire() {
+		return this.worldthreader$getSharedFlag(0);
+	}
 
 	@Shadow public abstract Level level();
 

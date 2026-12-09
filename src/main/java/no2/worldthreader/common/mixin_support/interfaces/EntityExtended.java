@@ -24,6 +24,9 @@ public interface EntityExtended {
      */
     void worldthreader$restoreEntity(TeleportedEntityInfo teleportedEntity);
 
+    /** Current shared on-fire entity-data flag (not inferred from remaining fire ticks). */
+    boolean worldthreader$isSharedFlagOnFire();
+
     /**
      * Undo equipment effects of Entity.removeAfterChangingDimensions when a teleportation failed and the entity is sent back to its origin level
      */
