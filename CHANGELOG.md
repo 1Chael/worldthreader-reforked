@@ -2,6 +2,19 @@ Worldthreader 3.1.0 for 26.2.x is the first release for 26.2.
 Please report any issues you encounter to the [issue tracker of worldthreader](https://github.com/2No2Name/worldthreader/issues). As worldthreader likely comes with massive mod compatibility issues, please do not report crashes and issues to other mods' issue trackers before confirming the issue without worldthreader.
 
 
+## 4.0.0-beta.3+mc26.2 — Worldthreader Reforked
+
+**BETA / EXPERIMENTAL. Unofficial fork. Back up your world.**
+
+### Fixes
+- **D1 player dimension-change transient state:** preserve fire, air supply, and fall damage across dimension changes.
+- **Shutdown phase:** always clear multi-threaded phase when either tick barrier throws; level add/remove no longer sees a stale phase.
+- **Slow-wait diagnostic:** emit one sanitized exclusive-access diagnostic after ~5 s, including `Y`, `R`, `Q`, `k`, `toAcquire`, holder presence, requester role.
+
+### Known issues
+- Rare exclusive-access hang; trigger observed: scheduled function callback mid-tick; unexplained; watchdog crash after **60 s**; **keep backups.**
+- Other known issues from earlier beta releases remain; no production-stable claim.
+
 ## 4.0.0-beta.2+mc26.2 — Worldthreader Reforked
 
 **BETA / EXPERIMENTAL. Unofficial fork. Back up your world.**

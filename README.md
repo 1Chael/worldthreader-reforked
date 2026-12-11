@@ -6,7 +6,7 @@
 **Worldthreader Reforked** keeps Worldthreader's per-dimension parallel ticking while adding reliability, diagnostics,
 `/worldthreader` controls, per-dimension + main timing statistics, bounded waits, safe cleanup, and persistent configuration.
 Java packages remain `no2.worldthreader`; Fabric mod id is `worldthreader_reforked`; command root remains `/worldthreader`.
-**It conflicts with original `worldthreader`; only one may be installed.** Version `4.0.0-beta.2+mc26.2`.
+**It conflicts with original `worldthreader`; only one may be installed.** Version `4.0.0-beta.3+mc26.2`.
 
 ## What differs from upstream Worldthreader
 
