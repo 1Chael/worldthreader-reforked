@@ -176,14 +176,14 @@ public abstract class MinecraftServerMixin implements MinecraftServerExtended {
 		//Start of tick barrier
 		this.worldThreadingManager.setMultiThreadedPhase(true);
 		this.worldthreader$mainTickMultithreaded = true;
-		worldthreader$mainBarrier(this.worldThreadingManager, true);
-
-		//The world threads do work here in parallel
-		// See Redirect target
-
-		//End of tick barrier
-		worldthreader$mainBarrier(this.worldThreadingManager, false);
 		try {
+			worldthreader$mainBarrier(this.worldThreadingManager, true);
+
+			//The world threads do work here in parallel
+			// See Redirect target
+
+			//End of tick barrier
+			worldthreader$mainBarrier(this.worldThreadingManager, false);
 			this.worldThreadingManager.throwCrashIfPresent();
 		} finally {
 			this.worldThreadingManager.setMultiThreadedPhase(false);

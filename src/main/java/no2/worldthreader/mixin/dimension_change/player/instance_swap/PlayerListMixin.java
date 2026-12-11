@@ -17,6 +17,7 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.portal.TeleportTransition;
 import net.minecraft.world.level.storage.LevelData;
 import net.minecraft.world.phys.Vec3;
+import no2.worldthreader.common.mixin_support.interfaces.EntityExtended;
 import no2.worldthreader.common.mixin_support.interfaces.ServerPlayerInstanceSwapper;
 import no2.worldthreader.common.thread.ThreadLocals;
 import org.spongepowered.asm.mixin.Mixin;
@@ -68,6 +69,23 @@ public abstract class PlayerListMixin implements ServerPlayerInstanceSwapper {
         } finally {
             ThreadLocals.PLAYER_SWAP_4_LEVEL.remove();
         }
+    }
+
+    @WrapOperation(
+            method = "respawn(Lnet/minecraft/server/level/ServerPlayer;ZLnet/minecraft/world/entity/Entity$RemovalReason;)Lnet/minecraft/server/level/ServerPlayer;",
+            at = @At(value = "INVOKE", target = "Lnet/minecraft/server/level/ServerPlayer;restoreFrom(Lnet/minecraft/server/level/ServerPlayer;Z)V")
+    )
+    private void restoreFromAndPreserveDimensionChangeState(ServerPlayer instance, ServerPlayer previousPlayer, boolean bl, Operation<Void> original) {
+        original.call(instance, previousPlayer, bl);
+        if (ThreadLocals.PLAYER_SWAP_4_LEVEL.get() == null) return;
+
+        // Worldthreader re-creates ServerPlayer for the destination dimension. Preserve transient
+        // player state dropped by ServerPlayer.restoreFrom. Apply before snapTo + ServerLevel.addDuringTeleport
+        // so registration sync reads restored data.
+        instance.setRemainingFireTicks(previousPlayer.getRemainingFireTicks());
+        instance.setSharedFlagOnFire(((EntityExtended) previousPlayer).worldthreader$isSharedFlagOnFire());
+        instance.setAirSupply(previousPlayer.getAirSupply());
+        instance.fallDistance = previousPlayer.fallDistance;
     }
 
     @WrapOperation(
