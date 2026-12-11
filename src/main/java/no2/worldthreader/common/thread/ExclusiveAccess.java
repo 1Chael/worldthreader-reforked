@@ -4,6 +4,7 @@ import java.util.concurrent.Semaphore;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Consumer;
 import java.util.function.IntSupplier;
 import java.util.function.Predicate;
 
@@ -12,6 +13,9 @@ import java.util.function.Predicate;
  * identity, level count, and ownership; this class owns the semaphore/lease state. No new locks.
  */
 public final class ExclusiveAccess {
+
+    private static final long SLOW_WAIT_NANOS = 5_000_000_000L;
+    private static final System.Logger SLOW_WAIT_LOGGER = System.getLogger(ExclusiveAccess.class.getName());
 
     public interface Ownership {
         void setOwner(Thread owner);
@@ -24,6 +28,7 @@ public final class ExclusiveAccess {
     private final Predicate<Thread> isWorldThread;
     private final Predicate<Thread> participant;
     private final Ownership ownership;
+    private final Consumer<String> slowWaitLogger;
     private volatile long timeoutNanos = 60_000_000_000L; // default 60s; configurable
 
     private final AtomicInteger threadsRequestingExclusiveWorldAccess = new AtomicInteger();
@@ -40,10 +45,17 @@ public final class ExclusiveAccess {
 
     public ExclusiveAccess(IntSupplier numberOfLevels, Predicate<Thread> isWorldThread,
                            Predicate<Thread> participant, Ownership ownership) {
+        this(numberOfLevels, isWorldThread, participant, ownership,
+                message -> SLOW_WAIT_LOGGER.log(System.Logger.Level.INFO, message));
+    }
+
+    ExclusiveAccess(IntSupplier numberOfLevels, Predicate<Thread> isWorldThread,
+                    Predicate<Thread> participant, Ownership ownership, Consumer<String> slowWaitLogger) {
         this.numberOfLevels = numberOfLevels;
         this.isWorldThread = isWorldThread;
         this.participant = participant;
         this.ownership = ownership;
+        this.slowWaitLogger = slowWaitLogger;
     }
 
     public boolean isParticipant(Thread thread) {
@@ -156,15 +168,17 @@ public final class ExclusiveAccess {
         }
 
         int toAcquire = numberOfLevels();
+        int k = 0;
         int availableReacquirePermits = this.reacquireLevels.availablePermits();
         if (availableReacquirePermits > 0 && this.reacquireLevels.tryAcquire(availableReacquirePermits)) {
-            toAcquire -= availableReacquirePermits;
+            k = availableReacquirePermits;
+            toAcquire -= k;
         }
 
         if (toAcquire > 0) {
             boolean acquired;
             try {
-                acquired = this.yieldingLevels.tryAcquire(toAcquire, this.timeoutNanos, java.util.concurrent.TimeUnit.NANOSECONDS);
+                acquired = acquireYielding(toAcquire, k, currentThread);
             } catch (InterruptedException interrupted) {
                 Thread.currentThread().interrupt();
                 expired("waitForExclusiveWorldAccess interrupted"); return;
@@ -177,6 +191,39 @@ public final class ExclusiveAccess {
         this.acquisitionStack = new Exception().getStackTrace(); // diagnostics
         this.exclusiveAcquisitionStartNanos = System.nanoTime();
         this.ownership.setOwner(currentThread);
+    }
+
+    private boolean acquireYielding(int toAcquire, int k, Thread currentThread) throws InterruptedException {
+        long timeoutNanos = this.timeoutNanos;
+        if (timeoutNanos <= SLOW_WAIT_NANOS) {
+            return this.yieldingLevels.tryAcquire(toAcquire, timeoutNanos, java.util.concurrent.TimeUnit.NANOSECONDS);
+        }
+
+        if (this.yieldingLevels.tryAcquire(toAcquire, SLOW_WAIT_NANOS, java.util.concurrent.TimeUnit.NANOSECONDS)) {
+            return true;
+        }
+        logSlowWait(k, toAcquire, currentThread);
+
+        long remainingNanos = timeoutNanos - SLOW_WAIT_NANOS;
+        return this.yieldingLevels.tryAcquire(toAcquire, remainingNanos, java.util.concurrent.TimeUnit.NANOSECONDS);
+    }
+
+    private void logSlowWait(int k, int toAcquire, Thread currentThread) {
+        String message = "Worldthreader exclusive-access slow-wait"
+                + " Y=" + this.yieldingPermits()
+                + " R=" + this.reacquirePermits()
+                + " Q=" + this.threadsRequestingExclusiveWorldAccess.get()
+                + " k=" + k
+                + " toAcquire=" + toAcquire
+                + " holder=" + (this.threadWithExclusiveWorldAccess.get() != null)
+                + " role=" + requesterRole(currentThread);
+        try { this.slowWaitLogger.accept(message); } catch (Throwable ignored) {}
+    }
+
+    private String requesterRole(Thread currentThread) {
+        if (isWorldThread(currentThread)) return "world";
+        if (this.participant.test(currentThread)) return "main";
+        return "non-participant";
     }
 
     public void tryGiveAwayExclusiveWorldAccess() {
