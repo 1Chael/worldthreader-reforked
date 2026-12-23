@@ -194,18 +194,53 @@ public final class ExclusiveAccess {
     }
 
     private boolean acquireYielding(int toAcquire, int k, Thread currentThread) throws InterruptedException {
+        // Sliced wait (50 ms): between slices, permits that landed in reacquireLevels after the
+        // one-time drain are drained and count toward the requirement, so a late R permit cannot
+        // strand this requester while barrier peers wait for its arrival. Total timeout preserved.
+        // The 5 s slow-wait line still fires exactly once, at the 5 s mark.
         long timeoutNanos = this.timeoutNanos;
-        if (timeoutNanos <= SLOW_WAIT_NANOS) {
-            return this.yieldingLevels.tryAcquire(toAcquire, timeoutNanos, java.util.concurrent.TimeUnit.NANOSECONDS);
+        long startNanos = System.nanoTime();
+        long deadlineNanos = startNanos + timeoutNanos;
+        int drained = k;
+        int needed = toAcquire;
+        boolean slowLogged = false;
+        while (true) {
+            if (needed <= 0 || this.poisoned) {
+                return true;
+            }
+            long remainingNanos = deadlineNanos - System.nanoTime();
+            if (remainingNanos <= 0) {
+                return false;
+            }
+            if (!slowLogged && timeoutNanos > SLOW_WAIT_NANOS
+                    && System.nanoTime() - startNanos >= SLOW_WAIT_NANOS) {
+                logSlowWait(drained, needed, currentThread);
+                slowLogged = true;
+            }
+            long sliceNanos = Math.min(50_000_000L, remainingNanos);
+            if (this.yieldingLevels.tryAcquire(needed, sliceNanos, java.util.concurrent.TimeUnit.NANOSECONDS)) {
+                return true;
+            }
+            if (this.poisoned) {
+                return true;
+            }
+            int moved = drainReacquirePermits();
+            if (moved > 0) {
+                drained += moved;
+                needed -= moved;
+            }
         }
+    }
 
-        if (this.yieldingLevels.tryAcquire(toAcquire, SLOW_WAIT_NANOS, java.util.concurrent.TimeUnit.NANOSECONDS)) {
-            return true;
+    /** Drains whatever reacquire permits are currently present; returns how many were taken. */
+    private int drainReacquirePermits() {
+        int total = 0;
+        int available;
+        while ((available = this.reacquireLevels.availablePermits()) > 0
+                && this.reacquireLevels.tryAcquire(available)) {
+            total += available;
         }
-        logSlowWait(k, toAcquire, currentThread);
-
-        long remainingNanos = timeoutNanos - SLOW_WAIT_NANOS;
-        return this.yieldingLevels.tryAcquire(toAcquire, remainingNanos, java.util.concurrent.TimeUnit.NANOSECONDS);
+        return total;
     }
 
     private void logSlowWait(int k, int toAcquire, Thread currentThread) {
@@ -242,6 +277,14 @@ public final class ExclusiveAccess {
                     levelsToRelease--;
                 }
                 this.reacquireLevels.release(levelsToRelease);
+                // A requester may have registered between the decrement above and this release;
+                // move the just-released permits to yielding so that requester is not stranded.
+                if (this.threadsRequestingExclusiveWorldAccess.get() > 0) {
+                    int moved = drainReacquirePermits();
+                    if (moved > 0) {
+                        this.yieldingLevels.release(moved);
+                    }
+                }
             } else {
                 this.yieldingLevels.release(levelsToRelease);
                 if (isWorldThread(thread)) {
