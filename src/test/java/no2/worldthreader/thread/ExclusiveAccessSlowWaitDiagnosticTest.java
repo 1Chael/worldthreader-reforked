@@ -57,8 +57,8 @@ class ExclusiveAccessSlowWaitDiagnosticTest {
         }
 
         // N=4. Requester (world) released its own permit; one more Y release makes Y=2.
-        // R=1 arrives after the one-time drain and is moved by the sliced wait (k=1, needed=3),
-        // so the wait is genuinely stuck at Y=2 < 3 and must emit the slow-wait line at ~5s.
+        // R=1 arrives after the initial drain, is pooled into Y by the sliced wait (k=1),
+        // so the wait is genuinely stuck at Y=3 < 4 and must emit the slow-wait line at ~5s.
         yielding.release(1);
         reacquire.release(1);
 
@@ -73,11 +73,11 @@ class ExclusiveAccessSlowWaitDiagnosticTest {
         for (String field : List.of("Y=", "R=", "Q=", "k=", "toAcquire=", "holder=", "role=")) {
             if (!line.contains(field)) throw new AssertionError("missing field " + field + " in " + line);
         }
-        if (!line.contains("Y=2")) throw new AssertionError(line);
+        if (!line.contains("Y=3")) throw new AssertionError(line);
         if (!line.contains("R=0")) throw new AssertionError(line);
         if (!line.contains("Q=1")) throw new AssertionError(line);
         if (!line.contains("k=1")) throw new AssertionError(line);
-        if (!line.contains("toAcquire=3")) throw new AssertionError(line);
+        if (!line.contains("toAcquire=4")) throw new AssertionError(line);
         if (!line.contains("holder=false")) throw new AssertionError(line);
         if (!line.contains("role=world")) throw new AssertionError(line);
         if (line.contains("\n") || line.contains("\r")) throw new AssertionError("multi-line output");

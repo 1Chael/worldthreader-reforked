@@ -189,11 +189,12 @@ public final class ExclusiveAccess {
         }
 
         int toAcquire = numberOfLevels();
-        int k = 0;
-        int availableReacquirePermits = this.reacquireLevels.availablePermits();
-        if (availableReacquirePermits > 0 && this.reacquireLevels.tryAcquire(availableReacquirePermits)) {
-            k = availableReacquirePermits;
-            toAcquire -= k;
+        // Drained reacquire permits go back into the shared yielding pool. Keeping them as
+        // private credit (toAcquire -= k) strands permits: two requesters can each hold part
+        // of N as credit with nobody able to reach its reduced threshold.
+        int k = drainReacquirePermits();
+        if (k > 0) {
+            this.yieldingLevels.release(k);
         }
 
         if (toAcquire > 0) {
@@ -216,9 +217,9 @@ public final class ExclusiveAccess {
 
     private boolean acquireYielding(int toAcquire, int k, Thread currentThread) throws InterruptedException {
         // Sliced wait (50 ms): between slices, permits that landed in reacquireLevels after the
-        // one-time drain are drained and count toward the requirement, so a late R permit cannot
-        // strand this requester while barrier peers wait for its arrival. Total timeout preserved.
-        // The 5 s slow-wait line still fires exactly once, at the 5 s mark.
+        // initial drain are drained and pooled back into yieldingLevels, so a late R permit cannot
+        // strand this requester while barrier peers wait for its arrival. Every requester waits
+        // for all N permits. Total timeout preserved; 5 s slow-wait line fires exactly once.
         long timeoutNanos = this.timeoutNanos;
         long startNanos = System.nanoTime();
         long deadlineNanos = startNanos + timeoutNanos;
@@ -248,7 +249,7 @@ public final class ExclusiveAccess {
             int moved = drainReacquirePermits();
             if (moved > 0) {
                 drained += moved;
-                needed -= moved;
+                this.yieldingLevels.release(moved); // pooled: every requester waits for all N
             }
         }
     }
