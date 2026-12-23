@@ -117,7 +117,8 @@ public class WorldThreadingManager implements ExclusiveAccess.Ownership {
 		// `this` escapes into ExclusiveAccess.Ownership here, but ExclusiveAccess
 		// does not call back during construction, and no thread is started yet.
 		this.exclusiveAccess = new ExclusiveAccess(
-				this::numberOfLevels, this::isWorldThread, this::isParticipant, this);
+				this::numberOfLevels, this::isWorldThread, this::isParticipant, this,
+				message -> WorldThreaderMod.LOGGER.info(message));
 		// Low-overhead, report-only stall watchdog. No behavior change on a healthy server.
 		try {
 			java.nio.file.Path crashReports = this.server.getServerDirectory().resolve("crash-reports");
@@ -157,7 +158,7 @@ public class WorldThreadingManager implements ExclusiveAccess.Ownership {
 		long barrierNanos = Math.min(totalNanos, Math.max(0L, timing.barrierWaitNanos));
 		long exclusiveWaitNanos = Math.max(0L, timing.exclusiveWaitNanos);
 		long exclusiveHoldNanos = Math.max(0L, timing.exclusiveHoldNanos);
-		long computeNanos = Math.max(0L, totalNanos - barrierNanos);
+		long computeNanos = DimensionStats.computeNanos(totalNanos, barrierNanos, exclusiveWaitNanos);
 		DimensionStats stats = this.statsByThread.get(thread);
 		if (stats != null) stats.recordTick(computeNanos, barrierNanos, exclusiveWaitNanos, exclusiveHoldNanos);
 		timing.reset();
@@ -273,11 +274,13 @@ public class WorldThreadingManager implements ExclusiveAccess.Ownership {
 			java.nio.file.Files.createDirectories(crashReportsDir);
 		} catch (Exception ignored) {
 		}
+		DiagLog diagLog = new DiagLog(crashReportsDir.resolve("worldthreader_reforked-diag.log"), DiagLog.DEFAULT_MAX_BYTES);
 		this.watchdog = new StallWatchdog(this::watchdogSnapshot, (report) -> {
 			try {
 				java.nio.file.Path out = crashReportsDir.resolve("worldthreader_reforked-stall-" + System.currentTimeMillis() + ".txt");
 				this.lastStallReportPath = out;
 				java.nio.file.Files.writeString(out, report + "\n\n=== Worldthreader per-dimension stats ===\n" + statsReport(null));
+				pruneStallReports(crashReportsDir, 5);
 				// ONE line only; full report lives in `out`.
 				String firstThread = "unknown"; long noProgressSec = thresholdNanos / 1_000_000_000L;
 				for (WorldThreadProgress p : watchdogSnapshot().threads()) {
@@ -292,8 +295,32 @@ public class WorldThreadingManager implements ExclusiveAccess.Ownership {
 			} catch (Exception ignored) {
 				// watchdog must never affect gameplay
 			}
-		}, thresholdNanos, pollMillis);
+		}, thresholdNanos, pollMillis, diagLog::write,
+				() -> this.exclusiveAccess == null ? null : this.exclusiveAccess.slowSnapshot());
 		this.watchdog.start();
+	}
+
+	/** Keeps only the newest {@code keep} stall reports. Watchdog thread only; best-effort. */
+	private static void pruneStallReports(java.nio.file.Path dir, int keep) {
+		try (var stream = java.nio.file.Files.list(dir)) {
+			java.util.List<java.nio.file.Path> reports = stream
+					.filter(p -> p.getFileName().toString().startsWith("worldthreader_reforked-stall-")
+							&& p.getFileName().toString().endsWith(".txt"))
+					.sorted((a, b) -> Long.compare(lastModifiedQuietly(b), lastModifiedQuietly(a)))
+					.toList();
+			for (int i = keep; i < reports.size(); i++) {
+				try { java.nio.file.Files.deleteIfExists(reports.get(i)); } catch (Exception ignored) { }
+			}
+		} catch (Exception ignored) {
+		}
+	}
+
+	private static long lastModifiedQuietly(java.nio.file.Path path) {
+		try {
+			return java.nio.file.Files.getLastModifiedTime(path).toMillis();
+		} catch (Exception ignored) {
+			return 0L;
+		}
 	}
 
 	public long watchdogThresholdNanos() { return this.watchdogThresholdNanos; }
@@ -613,13 +640,6 @@ public class WorldThreadingManager implements ExclusiveAccess.Ownership {
 		Thread thread = this.exclusiveAccess.exclusiveHolder();
 
 		if (this.debug) {
-			if (thread != currentThread) {
-                WorldThreaderMod.LOGGER.info("Thread {} is requesting exclusive world access", currentThread);
-				WorldThreaderMod.LOGGER.info("This slows down the game, but at least doesn't break it.");
-				WorldThreaderMod.LOGGER.info("Current thread with exclusive world access: {}", thread);
-			} else {
-				WorldThreaderMod.LOGGER.info("Thread {} is using the exclusive world access again", currentThread);
-			}
 			WorldThreaderMod.LOGGER.debug("Thread {} stacktrace for information:", currentThread);
 			WorldThreaderMod.LOGGER.debug("Thread {} stacktrace for information:", currentThread, new Exception());
 		}
@@ -635,10 +655,6 @@ public class WorldThreadingManager implements ExclusiveAccess.Ownership {
 			timing.exclusiveAcquiredNanos = System.nanoTime();
 		}
 		//Now we have exclusive world access (or reentrant no-op); ownership set by ExclusiveAccess.Ownership.
-		if (this.debug) {
-			WorldThreaderMod.LOGGER.info("Thread {} has acquired exclusive world access", currentThread.getName());
-			WorldThreaderMod.LOGGER.info("Total threads requesting exclusive world access: {}", this.exclusiveAccess.threadsRequestingExclusiveWorldAccess());
-        }
     }
 
 	@Override
@@ -686,18 +702,12 @@ public class WorldThreadingManager implements ExclusiveAccess.Ownership {
     public void tryGiveAwayExclusiveWorldAccess() {
 		Thread currentThread = Thread.currentThread();
 		boolean wasHolder = this.exclusiveAccess.exclusiveHolder() == currentThread;
-		Thread thread = this.exclusiveAccess.exclusiveHolder();
-		int before = this.exclusiveAccess.threadsRequestingExclusiveWorldAccess();
 		this.exclusiveAccess.tryGiveAwayExclusiveWorldAccess();
 		TickTiming timing = this.tickTimingByThread.get(currentThread);
 		if (wasHolder && timing != null && timing.exclusiveAcquiredNanos > 0L) {
 			long holdNanos = Math.max(0L, System.nanoTime() - timing.exclusiveAcquiredNanos);
 			timing.exclusiveHoldNanos += holdNanos;
 			timing.exclusiveAcquiredNanos = 0L;
-		}
-		if (wasHolder && this.debug) {
-			WorldThreaderMod.LOGGER.info("Thread {} releasing exclusive world access", thread != null ? thread.getName() : "?");
-			WorldThreaderMod.LOGGER.info("Other threads waiting for exclusive world access: {}", before - 1);
 		}
     }
 

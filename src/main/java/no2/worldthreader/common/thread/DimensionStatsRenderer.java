@@ -64,6 +64,16 @@ public final class DimensionStatsRenderer {
         sb.append('\n').append("sinceStart ticks=").append(totalTicks)
                 .append("; computeMs=").append(ms(totalCompute)).append("; barrierMs=").append(ms(totalBarrier))
                 .append("; exclusiveWaitMs=").append(ms(totalExclusiveWait)).append("; exclusiveHoldMs=").append(ms(totalExclusiveHold));
+        long[] buckets = new long[DimensionStats.WAIT_BUCKET_COUNT];
+        for (DimensionStats.Snapshot s : shown) {
+            long[] b = s.exclusiveWaitBuckets();
+            if (b != null) {
+                for (int i = 0; i < Math.min(b.length, buckets.length); i++) buckets[i] += b[i];
+            }
+        }
+        sb.append('\n').append("exclusiveWaitBuckets <50ms=").append(buckets[0])
+                .append(" <500ms=").append(buckets[1]).append(" <2s=").append(buckets[2])
+                .append(" <5s=").append(buckets[3]).append(" >=5s=").append(buckets[4]);
         // Rolling last ~1200 ticks (1 min) + since-start; `stats reset` clears both.
         return sb.toString();
     }

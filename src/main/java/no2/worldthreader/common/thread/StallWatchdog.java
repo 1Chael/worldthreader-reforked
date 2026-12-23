@@ -54,8 +54,14 @@ public final class StallWatchdog implements Runnable {
 
     private final SnapshotSource source;
     private final ReportSink sink;
+    private final java.util.function.Consumer<String> diagSink;
+    private final java.util.function.Supplier<ExclusiveAccess.SlowSnapshot> slowSnapshot;
     private volatile long thresholdNanos;
     private final long pollIntervalMillis;
+    // Watchdog-thread-only diag dedupe state (no locks: single writer).
+    private long lastSlowSeq = -1L;
+    private final java.util.concurrent.ConcurrentHashMap<String, Long> diagProgressByThread =
+            new java.util.concurrent.ConcurrentHashMap<>();
     private final ThreadMXBean threadMXBean = ManagementFactory.getThreadMXBean();
     private final AtomicBoolean running = new AtomicBoolean(false);
     private volatile Thread watchdogThread;
@@ -65,10 +71,18 @@ public final class StallWatchdog implements Runnable {
     private static final long REPORT_INTERVAL_NANOS = 60_000_000_000L;
 
     public StallWatchdog(SnapshotSource source, ReportSink sink, long thresholdNanos, long pollIntervalMillis) {
+        this(source, sink, thresholdNanos, pollIntervalMillis, null, null);
+    }
+
+    public StallWatchdog(SnapshotSource source, ReportSink sink, long thresholdNanos, long pollIntervalMillis,
+                         java.util.function.Consumer<String> diagSink,
+                         java.util.function.Supplier<ExclusiveAccess.SlowSnapshot> slowSnapshot) {
         this.source = source;
         this.sink = sink;
         this.thresholdNanos = thresholdNanos;
         this.pollIntervalMillis = pollIntervalMillis;
+        this.diagSink = diagSink;
+        this.slowSnapshot = slowSnapshot;
     }
 
     public void setThresholdNanos(long thresholdNanos) { this.thresholdNanos = Math.max(1L, thresholdNanos); }
@@ -137,6 +151,7 @@ public final class StallWatchdog implements Runnable {
                 stalledKeys.add("world:" + p.thread().getName());
             }
         }
+        emitDiag(snapshot, now);
         long[] deadlocked = this.threadMXBean.findDeadlockedThreads();
         if (stalled.isEmpty() && (deadlocked == null || deadlocked.length == 0)) {
             return null;
@@ -157,6 +172,76 @@ public final class StallWatchdog implements Runnable {
         } catch (Throwable ignored) {
         }
         return report;
+    }
+
+    /** Passive diag emission, watchdog thread only. One line per slow-wait / stall episode. */
+    private void emitDiag(Snapshot snapshot, long now) {
+        if (this.diagSink == null) {
+            return;
+        }
+        try {
+            if (this.slowSnapshot != null) {
+                ExclusiveAccess.SlowSnapshot slow = this.slowSnapshot.get();
+                if (slow != null && slow.seq() > 0 && slow.seq() != this.lastSlowSeq) {
+                    this.lastSlowSeq = slow.seq();
+                    this.diagSink.accept("WT-WAIT seq=" + slow.seq()
+                            + " dim=" + slow.thread()
+                            + " waitMs=" + slow.waitMs()
+                            + " Y=" + slow.yielding() + " R=" + slow.reacquire()
+                            + " Q=" + slow.requesting() + " k=" + slow.drained()
+                            + " toAcquire=" + slow.toAcquire()
+                            + " holder=" + slow.holderPresent()
+                            + " role=" + slow.role()
+                            + " caller=" + slow.caller());
+                }
+            }
+            for (WorldThreadProgress p : snapshot.threads()) {
+                long elapsed = now - p.lastProgressNanos();
+                if (elapsed < this.thresholdNanos || p.thread().getState().equals(Thread.State.TERMINATED)) {
+                    continue;
+                }
+                Long seen = this.diagProgressByThread.get(p.thread().getName());
+                if (seen != null && seen.longValue() == p.lastProgressNanos()) {
+                    continue;
+                }
+                this.diagProgressByThread.put(p.thread().getName(), p.lastProgressNanos());
+                this.diagSink.accept("WT-STALL dim=" + p.thread().getName()
+                        + " phase=" + p.phase()
+                        + " stuckMs=" + (elapsed / 1_000_000L)
+                        + " top=" + topFrame(p.thread()));
+            }
+        } catch (Throwable ignored) {
+            // Diagnostics must never affect the server.
+        }
+    }
+
+    private static String topFrame(Thread thread) {
+        try {
+            for (StackTraceElement frame : thread.getStackTrace()) {
+                String className = frame.getClassName();
+                if (!className.startsWith("java.")) {
+                    return className + "." + frame.getMethodName();
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return "unknown";
+    }
+
+    /** Orientation-safe frame rendering: class.method only, capped. ThreadInfo.toString cuts at 8. */
+    public static String formatFrames(StackTraceElement[] stack, int maxDepth) {
+        if (stack == null || stack.length == 0) {
+            return "";
+        }
+        StringBuilder sb = new StringBuilder(512);
+        int limit = Math.min(stack.length, Math.max(0, maxDepth));
+        for (int i = 0; i < limit; i++) {
+            if (i > 0) {
+                sb.append('\n');
+            }
+            sb.append("    at ").append(stack[i].getClassName()).append('.').append(stack[i].getMethodName());
+        }
+        return sb.toString();
     }
 
     private String renderReport(Snapshot snapshot, List<String> stalled, long[] deadlocked) {
@@ -188,7 +273,7 @@ public final class StallWatchdog implements Runnable {
             for (long id : deadlocked) sb.append("  deadlocked thread id=").append(id).append('\n');
             ThreadInfo[] infos = this.threadMXBean.getThreadInfo(deadlocked, true, true);
             for (ThreadInfo info : infos) {
-                if (info != null) sb.append(info).append('\n');
+                if (info != null) appendThreadInfo(sb, info);
             }
         }
         appendBarrier(sb, snapshot.tickBarrier());
@@ -215,10 +300,18 @@ public final class StallWatchdog implements Runnable {
         }
         sb.append("-- ThreadMXBean.dumpAllThreads(true,true) --\n");
         for (ThreadInfo info : this.threadMXBean.dumpAllThreads(true, true)) {
-            sb.append(info).append('\n');
+            appendThreadInfo(sb, info);
         }
         sb.append("=== end report ===\n");
         return sb.toString();
+    }
+
+    private static void appendThreadInfo(StringBuilder sb, ThreadInfo info) {
+        sb.append('"').append(info.getThreadName()).append("\" ").append(info.getThreadState()).append('\n');
+        String frames = formatFrames(info.getStackTrace(), 32);
+        if (!frames.isEmpty()) {
+            sb.append(frames).append('\n');
+        }
     }
 
     private static void appendBarrier(StringBuilder sb, BarrierState b) {

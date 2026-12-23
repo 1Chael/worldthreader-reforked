@@ -15,7 +15,11 @@ import java.util.function.Predicate;
 public final class ExclusiveAccess {
 
     private static final long SLOW_WAIT_NANOS = 5_000_000_000L;
-    private static final System.Logger SLOW_WAIT_LOGGER = System.getLogger(ExclusiveAccess.class.getName());
+
+    /** Passive slow-wait snapshot: written by the waiting thread, read by the watchdog thread. */
+    public record SlowSnapshot(long seq, String thread, String role, long waitMs,
+                               int yielding, int reacquire, int requesting, int drained,
+                               int toAcquire, boolean holderPresent, String caller) {}
 
     public interface Ownership {
         void setOwner(Thread owner);
@@ -40,13 +44,30 @@ public final class ExclusiveAccess {
     private volatile boolean poisoned = false; // Fix B
     private final AtomicReference<Thread> threadWithExclusiveWorldAccess = new AtomicReference<>(null);
     private volatile StackTraceElement[] acquisitionStack = null; // diagnostics
+    // Passive slow-wait snapshot (volatile fields only; watchdog reads, requester writes).
+    private final AtomicLong slowWaitSeq = new AtomicLong();
+    private volatile String slowThread;
+    private volatile String slowRole;
+    private volatile long slowWaitMs;
+    private volatile int slowYielding;
+    private volatile int slowReacquire;
+    private volatile int slowRequesting;
+    private volatile int slowDrained;
+    private volatile int slowToAcquire;
+    private volatile boolean slowHolderPresent;
+    private volatile String slowCaller;
 
     public StackTraceElement[] acquisitionStack() { return this.acquisitionStack; }
 
+    public SlowSnapshot slowSnapshot() {
+        return new SlowSnapshot(this.slowWaitSeq.get(), this.slowThread, this.slowRole, this.slowWaitMs,
+                this.slowYielding, this.slowReacquire, this.slowRequesting, this.slowDrained,
+                this.slowToAcquire, this.slowHolderPresent, this.slowCaller);
+    }
+
     public ExclusiveAccess(IntSupplier numberOfLevels, Predicate<Thread> isWorldThread,
                            Predicate<Thread> participant, Ownership ownership) {
-        this(numberOfLevels, isWorldThread, participant, ownership,
-                message -> SLOW_WAIT_LOGGER.log(System.Logger.Level.INFO, message));
+        this(numberOfLevels, isWorldThread, participant, ownership, message -> { });
     }
 
     ExclusiveAccess(IntSupplier numberOfLevels, Predicate<Thread> isWorldThread,
@@ -214,7 +235,7 @@ public final class ExclusiveAccess {
             }
             if (!slowLogged && timeoutNanos > SLOW_WAIT_NANOS
                     && System.nanoTime() - startNanos >= SLOW_WAIT_NANOS) {
-                logSlowWait(drained, needed, currentThread);
+                logSlowWait(drained, needed, currentThread, System.nanoTime() - startNanos);
                 slowLogged = true;
             }
             long sliceNanos = Math.min(50_000_000L, remainingNanos);
@@ -243,16 +264,40 @@ public final class ExclusiveAccess {
         return total;
     }
 
-    private void logSlowWait(int k, int toAcquire, Thread currentThread) {
+    private void logSlowWait(int k, int toAcquire, Thread currentThread, long elapsedNanos) {
+        // Passive snapshot first (volatile writes only); watchdog emits the WT-WAIT line.
+        this.slowThread = currentThread.getName();
+        this.slowRole = requesterRole(currentThread);
+        this.slowWaitMs = elapsedNanos / 1_000_000L;
+        this.slowYielding = this.yieldingPermits();
+        this.slowReacquire = this.reacquirePermits();
+        this.slowRequesting = this.threadsRequestingExclusiveWorldAccess.get();
+        this.slowDrained = k;
+        this.slowToAcquire = toAcquire;
+        this.slowHolderPresent = this.threadWithExclusiveWorldAccess.get() != null;
+        this.slowCaller = firstExternalCaller();
+        this.slowWaitSeq.incrementAndGet();
+
         String message = "Worldthreader exclusive-access slow-wait"
-                + " Y=" + this.yieldingPermits()
-                + " R=" + this.reacquirePermits()
-                + " Q=" + this.threadsRequestingExclusiveWorldAccess.get()
+                + " Y=" + this.slowYielding
+                + " R=" + this.slowReacquire
+                + " Q=" + this.slowRequesting
                 + " k=" + k
                 + " toAcquire=" + toAcquire
-                + " holder=" + (this.threadWithExclusiveWorldAccess.get() != null)
-                + " role=" + requesterRole(currentThread);
+                + " holder=" + this.slowHolderPresent
+                + " role=" + this.slowRole;
         try { this.slowWaitLogger.accept(message); } catch (Throwable ignored) {}
+    }
+
+    private String firstExternalCaller() {
+        for (StackTraceElement frame : Thread.currentThread().getStackTrace()) {
+            String className = frame.getClassName();
+            if (className.startsWith("no2.worldthreader.") || className.startsWith("java.")) {
+                continue;
+            }
+            return className + "." + frame.getMethodName();
+        }
+        return "unknown";
     }
 
     private String requesterRole(Thread currentThread) {
