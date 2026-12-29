@@ -119,6 +119,9 @@ tasks.register('generateBuildInfo') {
 }
 sourceSets.main.java.srcDir(buildInfoDir)
 tasks.named('compileJava') { dependsOn tasks.named('generateBuildInfo') }
+tasks.withType(Jar).configureEach {
+    if (name == 'sourcesJar') dependsOn tasks.named('generateBuildInfo')
+}
 
 processResources {
     inputs.property "version", project.version
