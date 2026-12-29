@@ -579,6 +579,15 @@ public class WorldThreadingManager implements ExclusiveAccess.Ownership {
 		return ((MinecraftServerExtended) world.getServer()).worldthreader$isTickMultithreaded() && WorldThreadingManager.isAccessibleForOtherThread(world);
 	}
 
+	/**
+	 * Player-instance swap decision: by the server's latched active-at-start state,
+	 * never by tick phase. Inactive (single-threaded) servers keep the vanilla
+	 * reused ServerPlayer instance; active mode is unchanged.
+	 */
+	public static boolean shouldSwapPlayerInstance(Object server) {
+		return server instanceof MinecraftServerExtended ext && ext.worldthreader$activeAtStart();
+	}
+
 	public static boolean isWrongThreadForWorld(ServerLevel world) {
 		WorldThreadingManager worldThreadingManager = ((MinecraftServerExtended) world.getServer()).worldthreader$getThreadingManager();
 		return worldThreadingManager != null && worldThreadingManager.isMultiThreadedPhase() && !worldThreadingManager.isWorldThreadOf(world);

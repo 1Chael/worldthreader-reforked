@@ -6,6 +6,8 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
+import java.lang.reflect.Proxy;
+
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -51,5 +53,28 @@ class ActiveFalseProofTest {
         String scoreboard = Files.readString(Path.of("src/main/java/no2/worldthreader/common/thread/WorldThreadingManager.java"));
         assertTrue(scoreboard.contains("worldThreadingManager != null && worldThreadingManager.isMultiThreadedPhase()"), "scoreboard no-op when inactive");
         assertTrue(scoreboard.contains("if (!hasExclusiveScoreboardAccess(server))") == false || scoreboard.contains("hasExclusiveScoreboardAccess"));
+    }
+
+    @Test
+    void playerSwapSkippedWhenServerInactive() throws IOException {
+        Object inactive = Proxy.newProxyInstance(getClass().getClassLoader(),
+                new Class<?>[] {no2.worldthreader.common.mixin_support.interfaces.MinecraftServerExtended.class},
+                (proxy, method, args) -> switch (method.getName()) {
+                    case "worldthreader$activeAtStart" -> false;
+                    default -> throw new UnsupportedOperationException(method.getName());
+                });
+        Object active = Proxy.newProxyInstance(getClass().getClassLoader(),
+                new Class<?>[] {no2.worldthreader.common.mixin_support.interfaces.MinecraftServerExtended.class},
+                (proxy, method, args) -> switch (method.getName()) {
+                    case "worldthreader$activeAtStart" -> true;
+                    default -> throw new UnsupportedOperationException(method.getName());
+                });
+        assertFalse(no2.worldthreader.common.thread.WorldThreadingManager.shouldSwapPlayerInstance(inactive));
+        assertTrue(no2.worldthreader.common.thread.WorldThreadingManager.shouldSwapPlayerInstance(active));
+
+        String swap = Files.readString(Path.of("src/main/java/no2/worldthreader/mixin/dimension_change/player/instance_swap/ServerPlayerMixin.java"));
+        assertTrue(swap.contains("shouldSwapPlayerInstance(this.server)"), "swap decision by server active state");
+        assertTrue(swap.indexOf("shouldSwapPlayerInstance(this.server)") < swap.indexOf("swapRemovedPlayerWithNewCopy"),
+                "skip must precede the swap call");
     }
 }

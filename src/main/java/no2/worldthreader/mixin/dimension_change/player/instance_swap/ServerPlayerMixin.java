@@ -64,6 +64,13 @@ public abstract class ServerPlayerMixin {
             throw new AssertionError("Worldthreader: Ordinals of Local Capture are incorrect!");
         }
 
+        if (!WorldThreadingManager.shouldSwapPlayerInstance(this.server)) {
+            // Threading inactive: vanilla reuses this ServerPlayer across dimensions.
+            // Redirectors become no-ops returning this instance.
+            newPlayerRef.set((ServerPlayer) (Object) this);
+            return;
+        }
+
         if (WorldThreadingManager.isWrongThreadForWorld(newLevel)) {
             throw new IllegalStateException("Worldthreader: Must create new player on destination world thread!");
         }
