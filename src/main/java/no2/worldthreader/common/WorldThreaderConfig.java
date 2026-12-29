@@ -6,6 +6,7 @@ import com.google.gson.JsonParser;
 import net.fabricmc.loader.api.FabricLoader;
 import no2.worldthreader.WorldThreaderMod;
 import no2.worldthreader.common.mixin_support.interfaces.MinecraftServerExtended;
+import no2.worldthreader.common.thread.DebugLevel;
 import no2.worldthreader.common.thread.WorldThreadingManager;
 import net.minecraft.server.MinecraftServer;
 
@@ -21,9 +22,12 @@ public final class WorldThreaderConfig {
     public static final boolean DEFAULT_DEBUG = false;
     public static final int DEFAULT_BOUNDED_WAIT_SECONDS = 60;
     public static final int DEFAULT_WATCHDOG_THRESHOLD_SECONDS = 15;
+    public static final int DEFAULT_DEBUG_FOLDER_CAP_MB = 20;
 
     private boolean activeAtStart = DEFAULT_ACTIVE_AT_START;
     private boolean debug = DEFAULT_DEBUG;
+    private DebugLevel debugLevel = DebugLevel.BASIC;
+    private int debugFolderCapMb = DEFAULT_DEBUG_FOLDER_CAP_MB;
     private int boundedWaitSeconds = DEFAULT_BOUNDED_WAIT_SECONDS;
     private int watchdogThresholdSeconds = DEFAULT_WATCHDOG_THRESHOLD_SECONDS;
 
@@ -44,6 +48,8 @@ public final class WorldThreaderConfig {
             JsonObject root = rootElement.getAsJsonObject();
             config.activeAtStart = bool(root, "activeAtStart", config.activeAtStart);
             config.debug = bool(root, "debug", config.debug);
+            config.debugLevel = debugLevel(root, config.debug);
+            config.debugFolderCapMb = positiveInt(root, "debugFolderCapMb", config.debugFolderCapMb);
             config.boundedWaitSeconds = positiveInt(root, "boundedWaitSeconds", config.boundedWaitSeconds);
             config.watchdogThresholdSeconds = positiveInt(root, "watchdogThresholdSeconds", config.watchdogThresholdSeconds);
         } catch (Exception e) {
@@ -65,18 +71,24 @@ public final class WorldThreaderConfig {
     public String toJson() {
         JsonObject root = new JsonObject();
         root.addProperty("activeAtStart", this.activeAtStart);
-        root.addProperty("debug", this.debug);
+        root.addProperty("debug", this.debugLevel == DebugLevel.DETAIL);
+        root.addProperty("debugLevel", this.debugLevel.name().toLowerCase(java.util.Locale.ROOT));
+        root.addProperty("debugFolderCapMb", this.debugFolderCapMb);
         root.addProperty("boundedWaitSeconds", this.boundedWaitSeconds);
         root.addProperty("watchdogThresholdSeconds", this.watchdogThresholdSeconds);
         return root.toString();
     }
 
     public boolean activeAtStart() { return this.activeAtStart; }
-    public boolean debug() { return this.debug; }
+    public boolean debug() { return this.debugLevel == DebugLevel.DETAIL; }
+    public DebugLevel debugLevel() { return this.debugLevel; }
+    public int debugFolderCapMb() { return this.debugFolderCapMb; }
     public int boundedWaitSeconds() { return this.boundedWaitSeconds; }
     public int watchdogThresholdSeconds() { return this.watchdogThresholdSeconds; }
     public void setActiveAtStart(boolean value) { this.activeAtStart = value; }
-    public void setDebug(boolean value) { this.debug = value; }
+    public void setDebug(boolean value) { setDebugLevel(DebugLevel.fromLegacyBoolean(value)); }
+    public void setDebugLevel(DebugLevel value) { this.debugLevel = value == null ? DebugLevel.BASIC : value; this.debug = this.debugLevel == DebugLevel.DETAIL; }
+    public void setDebugFolderCapMb(int value) { this.debugFolderCapMb = Math.max(1, value); }
     public void setBoundedWaitSeconds(int value) { this.boundedWaitSeconds = Math.max(1, value); }
     public void setWatchdogThresholdSeconds(int value) { this.watchdogThresholdSeconds = Math.max(1, value); }
 
@@ -105,7 +117,8 @@ public final class WorldThreaderConfig {
         WorldThreadingManager manager = server instanceof MinecraftServerExtended ext ? ext.worldthreader$getThreadingManager() : null;
         if (manager == null) return;
         WorldThreaderConfig config = server instanceof MinecraftServerExtended ext ? ext.worldthreader$getConfig() : defaults();
-        manager.setDebug(config.debug());
+        manager.setDebugLevel(config.debugLevel());
+        manager.setDebugFolderCapMb(config.debugFolderCapMb());
         manager.setBarrierWaitTimeoutSeconds(config.boundedWaitSeconds());
         manager.setWatchdogThresholdSeconds(config.watchdogThresholdSeconds());
     }
@@ -115,6 +128,13 @@ public final class WorldThreaderConfig {
         if (el == null || el.isJsonNull()) return fallback;
         if (!el.isJsonPrimitive() || !el.getAsJsonPrimitive().isBoolean()) throw new IllegalArgumentException(key + " must be boolean");
         return el.getAsBoolean();
+    }
+
+    private static DebugLevel debugLevel(JsonObject root, boolean legacyDebug) {
+        JsonElement el = root.get("debugLevel");
+        if (el == null || el.isJsonNull()) return DebugLevel.fromLegacyBoolean(legacyDebug);
+        if (!el.isJsonPrimitive() || !el.getAsJsonPrimitive().isString()) throw new IllegalArgumentException("debugLevel must be string");
+        return DebugLevel.parse(el.getAsString()).orElseThrow(() -> new IllegalArgumentException("debugLevel invalid"));
     }
 
     private static int positiveInt(JsonObject root, String key, int fallback) {

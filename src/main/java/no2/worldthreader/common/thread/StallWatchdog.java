@@ -57,6 +57,10 @@ public final class StallWatchdog implements Runnable {
     private final java.util.function.Consumer<String> diagSink;
     private final java.util.function.Supplier<ExclusiveAccess.SlowSnapshot> slowSnapshot;
     private volatile long thresholdNanos;
+    private volatile java.util.function.Supplier<DebugLevel> debugLevelSupplier = () -> DebugLevel.BASIC;
+    private volatile java.util.function.LongSupplier requesterWaitSupplier = () -> 0L;
+    private volatile long lastScanEndNanos;
+    private final java.util.concurrent.ConcurrentHashMap<String, Long> noProgress5Reported = new java.util.concurrent.ConcurrentHashMap<>();
     private final long pollIntervalMillis;
     // Watchdog-thread-only diag dedupe state (no locks: single writer).
     private long lastSlowSeq = -1L;
@@ -86,6 +90,8 @@ public final class StallWatchdog implements Runnable {
     }
 
     public void setThresholdNanos(long thresholdNanos) { this.thresholdNanos = Math.max(1L, thresholdNanos); }
+    public void setDebugLevelSupplier(java.util.function.Supplier<DebugLevel> supplier) { if (supplier != null) this.debugLevelSupplier = supplier; }
+    public void setRequesterWaitSupplier(java.util.function.LongSupplier supplier) { if (supplier != null) this.requesterWaitSupplier = supplier; }
 
     public void start() {
         if (this.running.compareAndSet(false, true)) {
@@ -138,6 +144,8 @@ public final class StallWatchdog implements Runnable {
             return null;
         }
         long now = System.nanoTime();
+        boolean jvmPause = HangDetector.isJvmPause(this.lastScanEndNanos, now, this.pollIntervalMillis * 1_000_000L);
+        this.lastScanEndNanos = now;
         List<String> stalled = new ArrayList<>();
         List<String> stalledKeys = new ArrayList<>();
         for (WorldThreadProgress p : snapshot.threads()) {
@@ -149,6 +157,31 @@ public final class StallWatchdog implements Runnable {
                 stalled.add("  world thread '" + p.thread().getName() + "' phase=" + p.phase()
                         + " no-progress-for=" + (elapsed / 1_000_000_000L) + "s state=" + p.thread().getState());
                 stalledKeys.add("world:" + p.thread().getName());
+            }
+        }
+        if (jvmPause) {
+            stalled.add("  JVM pause suspected: watchdog scan gap exceeded poll interval");
+            stalledKeys.add("jvm-pause");
+            try { if (this.diagSink != null && this.debugLevelSupplier.get() != DebugLevel.OFF) this.diagSink.accept("WT-JVMPAUSE gapMs=" + (this.pollIntervalMillis)); } catch (Throwable ignored) {}
+        }
+        long requesterWait = 0L;
+        try { requesterWait = this.requesterWaitSupplier.getAsLong(); } catch (Throwable ignored) {}
+        for (String line : HangDetector.classify(snapshot, now, requesterWait, 0L)) {
+            if (line.startsWith("no-progress")) {
+                String key = "np5:" + line;
+                // Dedupe by thread+lastProgress identity encoded in line elapsed bucket is unstable; use thread name map below.
+                String threadName = line.contains("thread=") ? line.substring(line.indexOf("thread=") + 7, line.indexOf(" elapsedDs=")) : line;
+                WorldThreadProgress match = null;
+                for (WorldThreadProgress prog : snapshot.threads()) if (prog.thread().getName().equals(threadName)) match = prog;
+                long lp = match == null ? 0L : match.lastProgressNanos();
+                Long seenLp = this.noProgress5Reported.get(threadName);
+                if (seenLp != null && seenLp.longValue() == lp) continue;
+                this.noProgress5Reported.put(threadName, lp);
+                stalled.add("  " + line);
+                stalledKeys.add("np5:" + threadName);
+            } else {
+                stalled.add("  " + line);
+                stalledKeys.add("hang:" + line);
             }
         }
         emitDiag(snapshot, now);
@@ -176,7 +209,7 @@ public final class StallWatchdog implements Runnable {
 
     /** Passive diag emission, watchdog thread only. One line per slow-wait / stall episode. */
     private void emitDiag(Snapshot snapshot, long now) {
-        if (this.diagSink == null) {
+        if (this.diagSink == null || this.debugLevelSupplier.get() == DebugLevel.OFF) {
             return;
         }
         try {

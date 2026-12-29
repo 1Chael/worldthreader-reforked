@@ -28,8 +28,9 @@ class DiagLogTest {
         log.write(line);
         log.write(line);
         log.write(line);
-        Path rotated = tempDir.resolve("worldthreader_reforked-diag.log.1");
+        Path rotated = tempDir.resolve("worldthreader_reforked-diag.log.1.gz");
         assertTrue(Files.exists(rotated), "rotated file missing");
+        assertTrue(DebugFilesTest.gunzip(rotated).contains("x".repeat(40)));
         assertTrue(Files.size(file) <= 64 + line.length() + 1, "active file exceeds one line over the limit");
         String content = Files.readString(file, StandardCharsets.UTF_8);
         assertFalse(content.contains("x".repeat(80)), "old content should have rotated out");

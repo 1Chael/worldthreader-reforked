@@ -68,7 +68,7 @@ class WorldthreaderCommandTest {
         ArgumentCommandNode<CommandSourceStack, Boolean> debugValue =
                 (ArgumentCommandNode<CommandSourceStack, Boolean>) root.getChild("debug").getChild("value");
         assertNotNull(debugValue);
-        assertInstanceOf(BoolArgumentType.class, debugValue.getType());
+        assertInstanceOf(com.mojang.brigadier.arguments.StringArgumentType.class, debugValue.getType());
 
         LiteralCommandNode<CommandSourceStack> stats = (LiteralCommandNode<CommandSourceStack>) root.getChild("stats");
         assertNotNull(stats.getChild("reset"));
@@ -77,7 +77,8 @@ class WorldthreaderCommandTest {
         assertInstanceOf(IdentifierArgument.class, dimension.getType());
         assertNotNull(dimension.getCustomSuggestions(), "dimension ids tab completion");
         assertNotNull(activeValue.getCustomSuggestions(), "boolean tab completion");
-        assertNotNull(debugValue.getCustomSuggestions(), "boolean tab completion");
+        assertNotNull(debugValue.getCustomSuggestions(), "debug level tab completion");
+        assertNotNull(root.getChild("reload"), "reload subcommand");
     }
 
     @Test

@@ -20,6 +20,7 @@ import no2.worldthreader.WorldThreaderMod;
 import no2.worldthreader.common.StartupCompatReport;
 import no2.worldthreader.common.WorldThreaderConfig;
 import no2.worldthreader.common.mixin_support.interfaces.MinecraftServerExtended;
+import no2.worldthreader.common.thread.DebugLevel;
 import no2.worldthreader.common.thread.WorldThreadHealth;
 import no2.worldthreader.common.thread.WorldThreadingManager;
 
@@ -54,9 +55,10 @@ public final class WorldThreaderCommand {
                         .executes(WorldThreaderCommand::setActive)));
         root.then(Commands.literal("debug")
                 .executes(WorldThreaderCommand::showDebug)
-                .then(Commands.argument("value", BoolArgumentType.bool())
-                        .suggests(WorldThreaderCommand::suggestBooleans)
-                        .executes(WorldThreaderCommand::setDebug)));
+                .then(Commands.argument("value", com.mojang.brigadier.arguments.StringArgumentType.word())
+                        .suggests(WorldThreaderCommand::suggestDebugLevels)
+                        .executes(WorldThreaderCommand::setDebugLevel)));
+        root.then(Commands.literal("reload").executes(WorldThreaderCommand::reload));
 
         LiteralArgumentBuilder<CommandSourceStack> stats = Commands.literal("stats").executes(WorldThreaderCommand::statsAll);
         stats.then(Commands.literal("reset").executes(WorldThreaderCommand::statsReset));
@@ -74,7 +76,8 @@ public final class WorldThreaderCommand {
         return """
                 /worldthreader info - version, mode, dimensions, waits, compatibility
                 /worldthreader active [true|false] - next-start mode; never changes running mode
-                /worldthreader debug [true|false] - live per-server debug
+                /worldthreader debug [off|basic|detail] - live per-server debug level (true=detail, false=basic)
+                /worldthreader reload - reread debug settings from config (active still needs restart)
                 /worldthreader stats - per-dimension timing table
                 /worldthreader stats reset - clear rolling + total windows
                 /worldthreader stats <dimension> - one dimension
@@ -160,13 +163,39 @@ public final class WorldThreaderCommand {
     }
 
     private static int showDebug(CommandContext<CommandSourceStack> context) {
-        return reply(context, "debug=" + debug(context.getSource().getServer()));
+        return reply(context, "debug=" + debugLevel(context.getSource().getServer()).name().toLowerCase());
     }
 
-    private static int setDebug(CommandContext<CommandSourceStack> context) {
-        boolean value = BoolArgumentType.getBool(context, "value");
-        setDebug(context.getSource().getServer(), value);
-        return reply(context, "debug=" + value + "; live; saved for next start");
+    private static int setDebugLevel(CommandContext<CommandSourceStack> context) {
+        String value = com.mojang.brigadier.arguments.StringArgumentType.getString(context, "value");
+        DebugLevel level;
+        if (value.equalsIgnoreCase("true")) level = DebugLevel.DETAIL;
+        else if (value.equalsIgnoreCase("false")) level = DebugLevel.BASIC;
+        else {
+            var parsed = DebugLevel.parse(value);
+            if (parsed.isEmpty()) return reply(context, "invalid debug level; use off, basic, or detail");
+            level = parsed.get();
+        }
+        setDebugLevel(context.getSource().getServer(), level);
+        return reply(context, "debug=" + level.name().toLowerCase() + "; live; saved for next start");
+    }
+
+    private static int reload(CommandContext<CommandSourceStack> context) {
+        MinecraftServer server = context.getSource().getServer();
+        if (server instanceof MinecraftServerExtended ext) {
+            var config = ext.worldthreader$reloadConfig();
+            return reply(context, "reloaded; debug=" + config.debugLevel().name().toLowerCase()
+                    + "; folderCapMb=" + config.debugFolderCapMb() + "; active unchanged (restart required)");
+        }
+        return reply(context, renderInactive());
+    }
+
+    private static CompletableFuture<Suggestions> suggestDebugLevels(CommandContext<CommandSourceStack> context, SuggestionsBuilder builder) {
+        String remaining = builder.getRemainingLowerCase();
+        for (String v : new String[] {"off", "basic", "detail"}) {
+            if (v.startsWith(remaining)) builder.suggest(v);
+        }
+        return builder.buildFuture();
     }
 
     private static int statsAll(CommandContext<CommandSourceStack> context) {
@@ -241,12 +270,12 @@ public final class WorldThreaderCommand {
         return server instanceof MinecraftServerExtended ext && ext.worldthreader$activeAtStart();
     }
 
-    private static boolean debug(MinecraftServer server) {
-        return server instanceof MinecraftServerExtended ext && ext.worldthreader$isDebug();
+    private static DebugLevel debugLevel(MinecraftServer server) {
+        return server instanceof MinecraftServerExtended ext ? ext.worldthreader$getDebugLevel() : DebugLevel.BASIC;
     }
 
-    private static void setDebug(MinecraftServer server, boolean value) {
-        if (server instanceof MinecraftServerExtended ext) ext.worldthreader$setDebug(value);
+    private static void setDebugLevel(MinecraftServer server, DebugLevel level) {
+        if (server instanceof MinecraftServerExtended ext) ext.worldthreader$setDebugLevel(level);
     }
 
     private static WorldThreadingManager manager(MinecraftServer server) {

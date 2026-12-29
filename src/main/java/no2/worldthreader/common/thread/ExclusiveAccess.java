@@ -56,8 +56,17 @@ public final class ExclusiveAccess {
     private volatile int slowToAcquire;
     private volatile boolean slowHolderPresent;
     private volatile String slowCaller;
+    private volatile long requesterStartNanos;
+    private volatile String requesterName;
 
     public StackTraceElement[] acquisitionStack() { return this.acquisitionStack; }
+
+    public long currentRequesterWaitNanos() {
+        long started = this.requesterStartNanos;
+        return started <= 0L ? 0L : Math.max(0L, System.nanoTime() - started);
+    }
+
+    public String currentRequesterName() { return this.requesterName; }
 
     public SlowSnapshot slowSnapshot() {
         return new SlowSnapshot(this.slowWaitSeq.get(), this.slowThread, this.slowRole, this.slowWaitMs,
@@ -184,6 +193,8 @@ public final class ExclusiveAccess {
         }
 
         this.threadsRequestingExclusiveWorldAccess.getAndIncrement();
+        this.requesterStartNanos = System.nanoTime();
+        this.requesterName = currentThread.getName();
         if (isWorldThread(currentThread)) {
             this.yieldingLevels.release();
         }
@@ -209,6 +220,8 @@ public final class ExclusiveAccess {
         }
         if (this.poisoned) { return; }
 
+        this.requesterStartNanos = 0L;
+        this.requesterName = null;
         this.threadWithExclusiveWorldAccess.set(currentThread);
         this.acquisitionStack = new Exception().getStackTrace(); // diagnostics
         this.exclusiveAcquisitionStartNanos = System.nanoTime();
@@ -315,6 +328,8 @@ public final class ExclusiveAccess {
             this.ownership.resetOwnership();
             int threadsRequestingExclusiveAccess = this.threadsRequestingExclusiveWorldAccess.decrementAndGet();
             this.threadWithExclusiveWorldAccess.set(null);
+            this.requesterStartNanos = 0L;
+            this.requesterName = null;
             this.acquisitionStack = null;
             int levelsToRelease = numberOfLevels();
 

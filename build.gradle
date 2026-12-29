@@ -101,6 +101,25 @@ loom {
     }
 }
 
+def buildInfoDir = layout.buildDirectory.dir('generated/sources/buildinfo/java')
+def gitCommitProvider = providers.exec {
+    commandLine 'git', 'rev-parse', 'HEAD'
+    ignoreExitValue = true
+}.standardOutput.asText.map { it.trim() }.orElse('unknown')
+tasks.register('generateBuildInfo') {
+    inputs.property 'gitCommit', gitCommitProvider
+    outputs.dir buildInfoDir
+    doLast {
+        def outDir = buildInfoDir.get().asFile
+        outDir.mkdirs()
+        def f = new File(outDir, 'no2/worldthreader/common/thread/BuildInfo.java')
+        f.parentFile.mkdirs()
+        f.text = "package no2.worldthreader.common.thread;\npublic final class BuildInfo {\n    public static final String COMMIT = \"${gitCommitProvider.get()}\";\n    private BuildInfo() {}\n}\n"
+    }
+}
+sourceSets.main.java.srcDir(buildInfoDir)
+tasks.named('compileJava') { dependsOn tasks.named('generateBuildInfo') }
+
 processResources {
     inputs.property "version", project.version
 

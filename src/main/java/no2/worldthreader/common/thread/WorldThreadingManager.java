@@ -39,6 +39,10 @@ public class WorldThreadingManager implements ExclusiveAccess.Ownership {
 	 * instances must not share debug state.
 	 */
 	private volatile boolean debug = INITIAL_FALSE;
+	private volatile DebugLevel debugLevel = DebugLevel.BASIC;
+	private volatile long debugFolderCapBytes = 20L * 1024 * 1024;
+	// DETAIL only: source -> [count, waitMs, reentrantCount]; minute window pruned on read.
+	private final java.util.concurrent.ConcurrentHashMap<String, long[]> detailSources = new java.util.concurrent.ConcurrentHashMap<>();
 
 	private final MinecraftServer server;
 	private final Thread serverThread;
@@ -121,7 +125,7 @@ public class WorldThreadingManager implements ExclusiveAccess.Ownership {
 				message -> WorldThreaderMod.LOGGER.info(message));
 		// Low-overhead, report-only stall watchdog. No behavior change on a healthy server.
 		try {
-			java.nio.file.Path crashReports = this.server.getServerDirectory().resolve("crash-reports");
+			java.nio.file.Path crashReports = this.server.getServerDirectory().resolve("debug").resolve("worldthreader");
 			this.startWatchdog(this.watchdogThresholdNanos, 1000L, crashReports);
 		} catch (Throwable ignored) {
 			// watchdog must never affect gameplay
@@ -274,20 +278,26 @@ public class WorldThreadingManager implements ExclusiveAccess.Ownership {
 			java.nio.file.Files.createDirectories(crashReportsDir);
 		} catch (Exception ignored) {
 		}
-		DiagLog diagLog = new DiagLog(crashReportsDir.resolve("worldthreader_reforked-diag.log"), DiagLog.DEFAULT_MAX_BYTES);
+		DiagLog diagLog = new DiagLog(crashReportsDir.resolve("diag.log"), DiagLog.DEFAULT_MAX_BYTES,
+				DebugLogFiles.header("diag", BuildInfo.COMMIT));
+		java.util.function.Consumer<String> diagSink = (line) -> {
+			if (this.debugLevel != DebugLevel.OFF) diagLog.write(line);
+			DebugLogFiles.pruneFolder(crashReportsDir, this.debugFolderCapBytes, crashReportsDir.resolve("diag.log"));
+		};
 		this.watchdog = new StallWatchdog(this::watchdogSnapshot, (report) -> {
 			try {
-				java.nio.file.Path out = crashReportsDir.resolve("worldthreader_reforked-stall-" + System.currentTimeMillis() + ".txt");
-				this.lastStallReportPath = out;
-				java.nio.file.Files.writeString(out, report + "\n\n=== Worldthreader per-dimension stats ===\n" + statsReport(null));
-				pruneStallReports(crashReportsDir, 5);
-				// ONE line only; full report lives in `out`.
+				String type = report.contains("bounded wait") ? "bounded-wait" : "stall";
+				String full = report + "\n\n=== Worldthreader per-dimension stats ===\n" + statsReport(null)
+						+ debugDetailReport() + eventRingsReport();
+				java.nio.file.Path out = DebugLogFiles.writeIncident(crashReportsDir.resolve("incidents"), type, full, 10,
+						this.debugFolderCapBytes, DebugLogFiles.header("incident type=" + type, BuildInfo.COMMIT));
+				if (out != null) this.lastStallReportPath = out;
 				String firstThread = "unknown"; long noProgressSec = thresholdNanos / 1_000_000_000L;
-				for (WorldThreadProgress p : watchdogSnapshot().threads()) {
-					if (p.lastProgressNanos() <= System.nanoTime() - thresholdNanos
-							&& !p.thread().getState().equals(Thread.State.TERMINATED)) {
-						firstThread = p.thread().getName();
-						noProgressSec = (System.nanoTime() - p.lastProgressNanos()) / 1_000_000_000L; break;
+				for (WorldThreadProgress prog : watchdogSnapshot().threads()) {
+					if (prog.lastProgressNanos() <= System.nanoTime() - thresholdNanos
+							&& !prog.thread().getState().equals(Thread.State.TERMINATED)) {
+						firstThread = prog.thread().getName();
+						noProgressSec = (System.nanoTime() - prog.lastProgressNanos()) / 1_000_000_000L; break;
 					}
 				}
 				WorldThreaderMod.LOGGER.warn("Worldthreader stall: " + firstThread + " no progress "
@@ -295,8 +305,10 @@ public class WorldThreadingManager implements ExclusiveAccess.Ownership {
 			} catch (Exception ignored) {
 				// watchdog must never affect gameplay
 			}
-		}, thresholdNanos, pollMillis, diagLog::write,
+		}, thresholdNanos, pollMillis, diagSink,
 				() -> this.exclusiveAccess == null ? null : this.exclusiveAccess.slowSnapshot());
+		this.watchdog.setDebugLevelSupplier(() -> this.debugLevel);
+		this.watchdog.setRequesterWaitSupplier(() -> this.exclusiveAccess == null ? 0L : this.exclusiveAccess.currentRequesterWaitNanos());
 		this.watchdog.start();
 	}
 
@@ -356,6 +368,57 @@ public class WorldThreadingManager implements ExclusiveAccess.Ownership {
 				this.worldthreader$health(), this.mainThreadIdleOrPaused);
 	}
 
+	private void recordDetailSource(Thread thread, long waitNanos, boolean reentrant) {
+		try {
+			String source = detailCaller(thread);
+			String dim = healthByThread.containsKey(thread) ? healthByThread.get(thread).dimension() : roleOf(thread);
+			String key = source + " dim=" + dim;
+			long[] a = detailSources.computeIfAbsent(key, k -> new long[3]);
+			synchronized (a) { a[0]++; a[1] += waitNanos / 1_000_000L; if (reentrant) a[2]++; }
+		} catch (Throwable ignored) {}
+	}
+
+	private String roleOf(Thread t) {
+		if (t == this.serverThread) return "main";
+		return isParticipant(t) ? "participant" : "non-participant";
+	}
+
+	private static String detailCaller(Thread thread) {
+		for (StackTraceElement f : Thread.currentThread().getStackTrace()) {
+			String cn = f.getClassName();
+			if (cn.startsWith("no2.worldthreader.") || cn.startsWith("java.")) continue;
+			int dot = cn.lastIndexOf('.');
+			String modClass = dot >= 0 ? cn.substring(0, dot) : cn;
+			return modClass + "." + f.getMethodName();
+		}
+		return "unknown";
+	}
+
+	public String debugDetailReport() {
+		if (this.debugLevel != DebugLevel.DETAIL || detailSources.isEmpty()) return "";
+		var rows = new java.util.ArrayList<java.util.Map.Entry<String, long[]>>(detailSources.entrySet());
+		rows.sort((a, b) -> {
+			synchronized (a.getValue()) { synchronized (b.getValue()) { return Long.compare(b.getValue()[1], a.getValue()[1]); } }
+		});
+		StringBuilder sb = new StringBuilder(512);
+		sb.append("\n=== exclusive-access sources (detail, top 10 by wait) ===\n");
+		for (int i = 0; i < Math.min(10, rows.size()); i++) {
+			var e = rows.get(i); long[] a = e.getValue();
+			synchronized (a) { sb.append("  ").append(e.getKey()).append(" count=").append(a[0]).append(" waitMs=").append(a[1]).append(" reentrant=").append(a[2]).append('\n'); }
+		}
+		return sb.toString();
+	}
+
+	private String eventRingsReport() {
+		StringBuilder sb = new StringBuilder(4096);
+		sb.append("\n=== per-thread event rings (last 512) ===\n");
+		for (var p : progressByThread.values()) {
+			sb.append("-- ").append(p.thread().getName()).append(" --\n");
+			for (String ev : p.eventRingSnapshot()) sb.append("  ").append(ev).append('\n');
+		}
+		return sb.toString();
+	}
+
 	private boolean holderNotParticipant() {
 		Thread holder = this.exclusiveAccess.exclusiveHolder();
 		return holder != null && !isParticipant(holder);
@@ -379,11 +442,24 @@ public class WorldThreadingManager implements ExclusiveAccess.Ownership {
 	}
 
 	public boolean isDebug() {
-		return this.debug;
+		return this.debugLevel != null && this.debugLevel.atLeast(DebugLevel.DETAIL);
 	}
 
+	public DebugLevel debugLevel() { return this.debugLevel == null ? DebugLevel.BASIC : this.debugLevel; }
+
+	public void setDebugLevel(DebugLevel level) {
+		this.debugLevel = level == null ? DebugLevel.BASIC : level;
+		this.debug = this.debugLevel == DebugLevel.DETAIL;
+	}
+
+	public void setDebugFolderCapMb(int mb) {
+		this.debugFolderCapBytes = Math.max(1, mb) * 1024L * 1024L;
+	}
+
+	public long debugFolderCapBytes() { return this.debugFolderCapBytes; }
+
 	public void setDebug(boolean debug) {
-		this.debug = debug;
+		setDebugLevel(DebugLevel.fromLegacyBoolean(debug));
 	}
 
 	/**
@@ -556,6 +632,8 @@ public class WorldThreadingManager implements ExclusiveAccess.Ownership {
 
 	public void releaseLevel() {
 		this.exclusiveAccess.releaseLevel();
+		WorldThreadProgress prog = this.progressByThread.get(Thread.currentThread());
+		if (prog != null) prog.recordEvent("release", "", Thread.currentThread().getName());
 	}
 
 	private void reacquireLevel() {
@@ -647,9 +725,14 @@ public class WorldThreadingManager implements ExclusiveAccess.Ownership {
 			// Reentrant; but still route through core to preserve exact semantics.
 		}
 
+		boolean reentrant = (thread == currentThread);
 		long exclusiveStartNanos = System.nanoTime();
 		this.exclusiveAccess.waitForExclusiveWorldAccess(noDebug);
-		addExclusiveWait(currentThread, System.nanoTime() - exclusiveStartNanos);
+		long waitNanos = System.nanoTime() - exclusiveStartNanos;
+		addExclusiveWait(currentThread, waitNanos);
+		if (this.debugLevel == DebugLevel.DETAIL) recordDetailSource(currentThread, waitNanos, reentrant);
+		WorldThreadProgress prog = this.progressByThread.get(currentThread);
+		if (prog != null) prog.recordEvent(reentrant ? "exclusive-reentrant" : "exclusive-acquire", "", currentThread.getName());
 		TickTiming timing = this.tickTimingByThread.get(currentThread);
 		if (this.exclusiveAccess.exclusiveHolder() == currentThread && timing != null && timing.exclusiveAcquiredNanos == 0L) {
 			timing.exclusiveAcquiredNanos = System.nanoTime();

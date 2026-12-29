@@ -26,6 +26,10 @@ public interface MinecraftServerExtended {
     /** Per-server persistent settings; loaded once. */
     WorldThreaderConfig worldthreader$getConfig();
 
+    default no2.worldthreader.common.thread.DebugLevel worldthreader$getDebugLevel() { return worldthreader$getConfig().debugLevel(); }
+    default void worldthreader$setDebugLevel(no2.worldthreader.common.thread.DebugLevel level) { worldthreader$setDebug(level == no2.worldthreader.common.thread.DebugLevel.DETAIL); }
+    default WorldThreaderConfig worldthreader$reloadConfig() { return worldthreader$getConfig(); }
+
     @Nullable
     WorldThreadingManager worldthreader$getThreadingManager();
 

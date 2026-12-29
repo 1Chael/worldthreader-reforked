@@ -82,11 +82,34 @@ public abstract class MinecraftServerMixin implements MinecraftServerExtended {
 	@Override
 	@Unique
 	public void worldthreader$setDebug(boolean debug) {
-		this.worldthreader$debug = debug;
+		worldthreader$setDebugLevel(no2.worldthreader.common.thread.DebugLevel.fromLegacyBoolean(debug));
+	}
+
+	@Override
+	@Unique
+	public no2.worldthreader.common.thread.DebugLevel worldthreader$getDebugLevel() {
 		WorldThreadingManager manager = this.worldThreadingManager;
-		if (manager != null) manager.setDebug(debug);
-		worldthreader$getConfig().setDebug(debug);
+		return manager != null ? manager.debugLevel() : worldthreader$getConfig().debugLevel();
+	}
+
+	@Override
+	@Unique
+	public void worldthreader$setDebugLevel(no2.worldthreader.common.thread.DebugLevel level) {
+		this.worldthreader$debug = level == no2.worldthreader.common.thread.DebugLevel.DETAIL;
+		WorldThreadingManager manager = this.worldThreadingManager;
+		if (manager != null) manager.setDebugLevel(level);
+		worldthreader$getConfig().setDebugLevel(level);
 		worldthreader$getConfig().save();
+	}
+
+	@Override
+	@Unique
+	public no2.worldthreader.common.WorldThreaderConfig worldthreader$reloadConfig() {
+		this.worldthreader$config = no2.worldthreader.common.WorldThreaderConfig.read(
+				no2.worldthreader.common.WorldThreaderConfig.configPath());
+		this.worldthreader$debug = this.worldthreader$config.debug();
+		no2.worldthreader.common.WorldThreaderConfig.syncManager((MinecraftServer) (Object) this);
+		return this.worldthreader$config;
 	}
 
 
@@ -145,7 +168,7 @@ public abstract class MinecraftServerMixin implements MinecraftServerExtended {
 
 		if (this.worldthreader$activeAtStart()) {
 			this.worldThreadingManager = new WorldThreadingManager((MinecraftServer) (Object) this);
-			this.worldthreader$debug = worldthreader$getConfig().debug();
+			this.worldthreader$debug = worldthreader$getConfig().debugLevel() == no2.worldthreader.common.thread.DebugLevel.DETAIL;
 			no2.worldthreader.common.WorldThreaderConfig.syncManager((MinecraftServer) (Object) this);
 		}
 	}
