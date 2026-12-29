@@ -21,7 +21,7 @@ public final class StallWatchdog implements Runnable {
                                int unarrivedParties, boolean terminated) {}
 
     public record ExclusiveState(String holder, int threadsRequesting, int yieldingPermits,
-                                 int reacquirePermits, boolean holderNotParticipant, String acquisitionStack) {
+                                 int reacquirePermits, boolean holderNotParticipant, String currentStack) {
         public ExclusiveState(String holder, int threadsRequesting, int yieldingPermits, int reacquirePermits) {
             this(holder, threadsRequesting, yieldingPermits, reacquirePermits, false, null);
         }
@@ -321,8 +321,8 @@ public final class StallWatchdog implements Runnable {
             if (ex.holderNotParticipant()) {
                 sb.append("  ! exclusive-access holder is not a participant and is not inside a Worldthreader call -> leaked lease\n");
             }
-            if (ex.acquisitionStack() != null && !ex.acquisitionStack().isEmpty()) {
-                sb.append("  acquisition stack:\n").append(ex.acquisitionStack()).append('\n');
+            if (ex.currentStack() != null && !ex.currentStack().isEmpty()) {
+                sb.append("  current stack (holder at report time):\n").append(ex.currentStack()).append('\n');
             }
         }
         sb.append("-- per-thread state --\n");

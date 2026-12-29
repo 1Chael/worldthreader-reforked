@@ -43,7 +43,7 @@ public final class ExclusiveAccess {
     private final Semaphore reacquireLevels = new Semaphore(0);
     private volatile boolean poisoned = false; // Fix B
     private final AtomicReference<Thread> threadWithExclusiveWorldAccess = new AtomicReference<>(null);
-    private volatile StackTraceElement[] acquisitionStack = null; // diagnostics
+    private volatile String acquisitionSource = null; // cheap source name only; no retained stack
     // Passive slow-wait snapshot (volatile fields only; watchdog reads, requester writes).
     private final AtomicLong slowWaitSeq = new AtomicLong();
     private volatile String slowThread;
@@ -59,7 +59,22 @@ public final class ExclusiveAccess {
     private volatile long requesterStartNanos;
     private volatile String requesterName;
 
-    public StackTraceElement[] acquisitionStack() { return this.acquisitionStack; }
+    public String acquisitionSource() { return this.acquisitionSource; }
+
+    private static String cheapSourceName() {
+        try {
+            return StackWalker.getInstance(StackWalker.Option.RETAIN_CLASS_REFERENCE)
+                    .walk(frames -> frames
+                            .filter(f -> f.getDeclaringClass() != ExclusiveAccess.class
+                                    && f.getDeclaringClass() != WorldThreadingManager.class
+                                    && !f.getClassName().startsWith("java.lang.Thread"))
+                            .findFirst()
+                            .map(f -> f.getClassName() + "." + f.getMethodName())
+                            .orElse("unknown"));
+        } catch (Throwable ignored) {
+            return "unknown";
+        }
+    }
 
     public long currentRequesterWaitNanos() {
         long started = this.requesterStartNanos;
@@ -223,7 +238,7 @@ public final class ExclusiveAccess {
         this.requesterStartNanos = 0L;
         this.requesterName = null;
         this.threadWithExclusiveWorldAccess.set(currentThread);
-        this.acquisitionStack = new Exception().getStackTrace(); // diagnostics
+        this.acquisitionSource = cheapSourceName(); // cheap source name only
         this.exclusiveAcquisitionStartNanos = System.nanoTime();
         this.ownership.setOwner(currentThread);
     }
@@ -330,7 +345,7 @@ public final class ExclusiveAccess {
             this.threadWithExclusiveWorldAccess.set(null);
             this.requesterStartNanos = 0L;
             this.requesterName = null;
-            this.acquisitionStack = null;
+            this.acquisitionSource = null;
             int levelsToRelease = numberOfLevels();
 
             if (threadsRequestingExclusiveAccess == 0) {
@@ -361,7 +376,7 @@ public final class ExclusiveAccess {
         this.poisoned = true;
         this.threadsRequestingExclusiveWorldAccess.set(0);
         this.threadWithExclusiveWorldAccess.set(null);
-        this.acquisitionStack = null;
+        this.acquisitionSource = null;
         this.ownership.resetOwnership();
         int wake = Math.max(1, numberOfLevels());
         this.yieldingLevels.release(wake);

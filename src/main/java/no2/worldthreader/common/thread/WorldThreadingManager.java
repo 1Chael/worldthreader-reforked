@@ -364,7 +364,7 @@ public class WorldThreadingManager implements ExclusiveAccess.Ownership {
 						this.exclusiveAccess.yieldingPermits(),
 						this.exclusiveAccess.reacquirePermits(),
 						holderNotParticipant(),
-						formatAcquisitionStack()),
+						formatCurrentHolderStack()),
 				this.worldthreader$health(), this.mainThreadIdleOrPaused);
 	}
 
@@ -424,12 +424,20 @@ public class WorldThreadingManager implements ExclusiveAccess.Ownership {
 		return holder != null && !isParticipant(holder);
 	}
 
-	private String formatAcquisitionStack() {
-		StackTraceElement[] stack = this.exclusiveAccess.acquisitionStack();
-		if (stack == null || stack.length == 0) return null;
-		StringBuilder sb = new StringBuilder(512);
-		for (StackTraceElement e : stack) sb.append(System.lineSeparator()).append("    at ").append(e);
-		return sb.toString();
+	private String formatCurrentHolderStack() {
+		try {
+			Thread holder = this.exclusiveAccess.exclusiveHolder();
+			String source = this.exclusiveAccess.acquisitionSource();
+			StringBuilder sb = new StringBuilder(512);
+			sb.append("source=").append(source == null ? "unknown" : source);
+			if (holder != null) {
+				String frames = StallWatchdog.formatFrames(holder.getStackTrace(), 32);
+				if (!frames.isEmpty()) sb.append(System.lineSeparator()).append(frames);
+			}
+			return sb.toString();
+		} catch (Throwable ignored) {
+			return null;
+		}
 	}
 
 	private static StallWatchdog.BarrierState phaserSnapshot(String name, Phaser phaser) {
@@ -477,8 +485,7 @@ public class WorldThreadingManager implements ExclusiveAccess.Ownership {
 		if (worldThreadingManager != null && worldThreadingManager.isMultiThreadedPhase()) {
 			// Scoreboard diagnostics (NO behavior change; scoreboard exclusivity unchanged).
 			// When a NON-participant takes exclusive access through the scoreboard path, log ONE
-			// rate-limited warning with caller stack; acquisition stack is captured by
-			// waitForExclusiveWorldAccess for the stall report. If this path is ever the leak,
+			// rate-limited warning with caller stack; cheap acquisition source is recorded by waitForExclusiveWorldAccess; holder stack is read current at stall-report time. If this path is ever the leak,
 			// the next report names it. NOT auto-disabling anything; NOT converting hang->exception.
 			Thread current = Thread.currentThread();
 			if (!worldThreadingManager.isParticipant(current)) {
@@ -490,7 +497,7 @@ public class WorldThreadingManager implements ExclusiveAccess.Ownership {
 						StringBuilder sb = new StringBuilder(512);
 						sb.append("Worldthreader scoreboard diagnostic: NON-participant thread '").append(current.getName())
 								.append("' called ensureExclusiveScoreboardAccess; taking exclusive access anyway (scoreboard behavior UNCHANGED). ")
-								.append("A thread that can never reach a release point would leak; acquisition stack recorded for stall report. caller=")
+								.append("A thread that can never reach a release point would leak; acquisition source recorded; holder current stack read at stall report. caller=")
 								.append(caller);
 						for (StackTraceElement e : stack) sb.append(System.lineSeparator()).append("    at ").append(e);
 						WorldThreaderMod.LOGGER.warn(sb.toString());
