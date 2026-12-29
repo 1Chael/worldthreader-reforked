@@ -117,7 +117,7 @@ class WorldthreaderCommandTest {
 
     private static CommandSourceStack source(PermissionSet permissions) {
         return new CommandSourceStack(CommandSource.NULL, Vec3.ZERO, Vec2.ZERO, null, permissions,
-                "test", Component.literal("test"), null, (Entity) null);
+                (net.minecraft.server.MinecraftServer) null, (Entity) null);
     }
 }
 
