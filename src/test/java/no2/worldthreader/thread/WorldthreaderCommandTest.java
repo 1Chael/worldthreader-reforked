@@ -115,6 +115,15 @@ class WorldthreaderCommandTest {
         assertTrue(WorldThreaderCommand.renderWatchdog(false, 15, null).contains("threading inactive"));
     }
 
+    @Test
+    void commandOutputColoredComponentKeepsPlainText() {
+        String msg = "dimension | tick ms avg/max\nthreading inactive";
+        var component = no2.worldthreader.commands.WorldThreaderCommand.colorComponent(msg);
+        assertEquals(msg, component.getString());
+        assertTrue(component.getSiblings().stream().anyMatch(c -> c.getStyle().getColor() != null),
+                "in-game component should carry colors");
+    }
+
     private static CommandSourceStack source(PermissionSet permissions) {
         return new CommandSourceStack(CommandSource.NULL, Vec3.ZERO, Vec2.ZERO, null, permissions,
                 "test", Component.literal("test"), null, (Entity) null);
