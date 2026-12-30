@@ -1,6 +1,9 @@
 package no2.worldthreader.common.thread;
 
 import net.minecraft.CrashReport;
+import net.minecraft.SharedConstants;
+import net.minecraft.server.Bootstrap;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -31,6 +34,12 @@ class WorldThreadingManagerCrashOwnershipTest {
         Owned(Thread owner) { this.owner = owner; }
         @Override public Thread worldthreader$getOwningThread() { return this.owner; }
         @Override public void worldthreader$setOwningThread(Thread thread) { this.owner = thread; }
+    }
+
+    @BeforeAll
+    static void bootstrap() {
+        SharedConstants.tryDetectVersion();
+        Bootstrap.bootStrap();
     }
 
     private Thread serverThread;

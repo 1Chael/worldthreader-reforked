@@ -5,7 +5,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.world.scores.PlayerTeam;
 import net.minecraft.world.scores.Scoreboard;
 import net.minecraft.world.scores.Team;
-import net.minecraft.world.scores.TeamColor;
+import net.minecraft.ChatFormatting;
 import no2.worldthreader.common.scoreboard.MutablePlayerTeam;
 import no2.worldthreader.common.scoreboard.ThreadsafeScoreboard;
 import org.objectweb.asm.Opcodes;
@@ -112,8 +112,8 @@ public abstract class PlayerTeamMixin extends Team implements MutablePlayerTeam 
         this.ensureSafe();
     }
 
-    @Inject(method = "setColor", at = @At(value = "FIELD", opcode = Opcodes.PUTFIELD, target = "Lnet/minecraft/world/scores/PlayerTeam;color:Ljava/util/Optional;"))
-    public void setColor(Optional<TeamColor> color, CallbackInfo ci) {
+    @Inject(method = "setColor", at = @At(value = "FIELD", opcode = Opcodes.PUTFIELD, target = "Lnet/minecraft/world/scores/PlayerTeam;color:Lnet/minecraft/ChatFormatting;"))
+    public void setColor(ChatFormatting color, CallbackInfo ci) {
         this.ensureSafe();
     }
 }
