@@ -11,6 +11,10 @@ public final class DimensionStatsRenderer {
     private DimensionStatsRenderer() {}
 
     public static String render(List<DimensionStats.Snapshot> dimensions, MainSnapshot main, String dimensionFilter) {
+        return render(dimensions, main, dimensionFilter, -1.0D);
+    }
+
+    public static String render(List<DimensionStats.Snapshot> dimensions, MainSnapshot main, String dimensionFilter, double coresBusy) {
         List<DimensionStats.Snapshot> shown = new ArrayList<>();
         for (DimensionStats.Snapshot s : dimensions) {
             if (dimensionFilter == null || dimensionFilter.equals(s.dimension())) shown.add(s);
@@ -39,10 +43,10 @@ public final class DimensionStatsRenderer {
             if (cMean > maxComputeMean) maxComputeMean = cMean;
             sumBarrierMean += bMean;
         }
-        double speedup = maxComputeMean <= 0.0D ? 1.0D : sumComputeMean / maxComputeMean;
         double totalIdle = sumComputeMean + sumBarrierMean <= 0.0D ? 0.0D : sumBarrierMean * 100.0D / (sumComputeMean + sumBarrierMean);
-        sb.append("total dimensions=").append(shown.size()).append("; speedupEstimate=").append(fmt(speedup))
-                .append("x (indicative); idle%=").append(fmt(totalIdle));
+        sb.append("total dimensions=").append(shown.size()).append("; coresBusy=")
+                .append(coresBusy < 0.0D ? "n/a" : fmt(coresBusy))
+                .append(" (avg cores, thread CPU time); idle%=").append(fmt(totalIdle));
         if (sumComputeMean > 0.0D) {
             // Print dimension shares only when caller rendered a full per-dim table? Filtered uses available shown only.
             sb.append("; share");

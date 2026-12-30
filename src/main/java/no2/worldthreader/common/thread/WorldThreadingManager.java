@@ -203,7 +203,36 @@ public class WorldThreadingManager implements ExclusiveAccess.Ownership {
 	}
 
 	public String statsReport(String dimension) {
-		return DimensionStatsRenderer.render(statsSnapshot(), mainStatsSnapshot(), dimension);
+		return DimensionStatsRenderer.render(statsSnapshot(), mainStatsSnapshot(), dimension, sampleCoresBusy());
+	}
+
+	private final Object coresBusyLock = new Object();
+	private final java.util.Map<Thread, Long> lastCpuNanosByThread = new java.util.concurrent.ConcurrentHashMap<>();
+	private volatile long lastCoresBusySampleNanos;
+
+	/** Average cores busy from thread CPU time since the previous stats sample; -1 on first sample. Command/watchdog thread only. */
+	public double sampleCoresBusy() {
+		try {
+			var bean = java.lang.management.ManagementFactory.getThreadMXBean();
+			long now = System.nanoTime();
+			long totalDelta = 0L;
+			java.util.List<Thread> threads = new java.util.ArrayList<>(this.statsByThread.keySet());
+			if (this.serverThread != null) threads.add(this.serverThread);
+			synchronized (this.coresBusyLock) {
+				long lastSample = this.lastCoresBusySampleNanos;
+				for (Thread t : threads) {
+					long cpu = bean.getThreadCpuTime(t.getId());
+					if (cpu < 0L) continue;
+					Long prev = this.lastCpuNanosByThread.put(t, cpu);
+					if (prev != null && lastSample > 0L && cpu >= prev) totalDelta += cpu - prev;
+				}
+				this.lastCoresBusySampleNanos = now;
+				if (lastSample <= 0L || now <= lastSample) return -1.0D;
+				return (double) totalDelta / (double) (now - lastSample);
+			}
+		} catch (Throwable ignored) {
+			return -1.0D;
+		}
 	}
 
 	public void resetStats() {
