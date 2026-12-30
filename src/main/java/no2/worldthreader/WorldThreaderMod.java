@@ -12,6 +12,7 @@ import no2.worldthreader.common.mixin_support.interfaces.BeforeThreadingInitiali
 import no2.worldthreader.common.mixin_support.interfaces.MinecraftServerExtended;
 import no2.worldthreader.init.ModGameRules;
 import org.slf4j.Logger;
+import org.spongepowered.asm.mixin.MixinEnvironment;
 import org.slf4j.LoggerFactory;
 
 public class WorldThreaderMod implements ModInitializer {
@@ -29,6 +30,19 @@ public class WorldThreaderMod implements ModInitializer {
         ServerLevelEvents.UNLOAD.register((server, world) -> ((MinecraftServerExtended) server).worldthreader$onLevelAddedOrRemoved());
         // Read-only startup compatibility report; never changes behavior.
         ServerLifecycleEvents.SERVER_STARTED.register(StartupCompatReport::write);
+        // Dev-only mixin audit (off unless -Dworldthreader.dev.auditMixins=true).
+        ServerLifecycleEvents.SERVER_STARTED.register(server -> {
+            if (!Boolean.getBoolean("worldthreader.dev.auditMixins")) return;
+            try {
+                MixinEnvironment.getCurrentEnvironment().audit();
+            } catch (Throwable t) {
+                LOGGER.warn("Worldthreader mixin audit failed: {}", t.toString());
+            }
+            var plugin = WorldThreaderMixinPlugin.activePlugin;
+            if (plugin != null) {
+                for (String line : plugin.watchMixinSummary()) LOGGER.info("Worldthreader mixin-watch {}", line);
+            }
+        });
 	}
 
 	public static void initializeBeforeThreading(MinecraftServer server) {
