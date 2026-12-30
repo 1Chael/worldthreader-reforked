@@ -35,11 +35,10 @@ public class ServerWorldTicking {
             while (continueMultithreading) {
                 //Start of tick barrier
                 FaultInjection.maybeThrow("before-first-barrier", serverWorld.dimension().identifier().toString());
-                worldThreadingManager.statsBeginTick(currentThread); // stats tick; no allocation
                 if (worldThreadingManager.tickBarrier(true) < 0) { // start-of-tick barrier
-                    worldThreadingManager.statsCancelTick(currentThread);
                     continueMultithreading = false;
                 } else {
+                    worldThreadingManager.statsBeginTick(currentThread); // total starts leaving start-of-tick barrier; no allocation
                     Thread mainThread = ((ThreadOwnedObject) serverWorld).worldthreader$getOwningThread();
                     ThreadHelper.swapOnMultithreadTickStart(mainThread, currentThread, threadOwnedObjects);
                     try {
@@ -51,11 +50,11 @@ public class ServerWorldTicking {
                         try { ThreadHelper.swapOnMultithreadTickEnd(mainThread, currentThread, threadOwnedObjects); }
                         catch (Throwable ignored) {}
                     }
+                    worldThreadingManager.statsEndTick(currentThread); // total ends at end of dimension tick
                     //End of tick barrier
                     if (worldThreadingManager.tickBarrier(false) < 0) {
                         continueMultithreading = false;
                     }
-                    worldThreadingManager.statsEndTick(currentThread);
                 }
             }
         } catch (Throwable t) {
