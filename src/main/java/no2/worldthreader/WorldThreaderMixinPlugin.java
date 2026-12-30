@@ -109,6 +109,33 @@ public class WorldThreaderMixinPlugin implements IMixinConfigPlugin {
     }
 
     public List<String> appliedMixins() { return this.appliedMixins; }
+
+    /** Mixins watched by the dev audit: short names as declared in mixins.json. */
+    public static final List<String> WATCH_MIXINS = List.of(
+            "dimension_change.player.instance_swap.ServerGamePacketListenerImplMixin",
+            "threadsafe_scoreboard.PlayerScoresMixin",
+            "threadsafe_scoreboard.atomic_arithmetic.OperationArgument$SimpleOperationMixin",
+            "threadsafe_scoreboard.atomic_arithmetic.Scoreboard$ScoreAccessMixin");
+
+    /** Per-watch-mixin status line. UNKNOWN = target class not loaded yet (lazy apply), not skipped. */
+    public List<String> watchMixinSummary() {
+        return watchSummary(this.appliedMixins, this.skippedMixins, knownGroups(), this.mixinPackage);
+    }
+
+    public static List<String> watchSummary(List<String> applied, List<String> skipped,
+                                            Set<String> known, String pkg) {
+        List<String> out = new ArrayList<>();
+        for (String watch : WATCH_MIXINS) {
+            String fqn = pkg == null || pkg.isEmpty() ? watch : pkg + "." + watch;
+            String status;
+            if (applied.contains(fqn) || applied.contains(watch)) status = "APPLIED";
+            else if (skipped.contains(fqn) || skipped.contains(watch)) status = "SKIPPED";
+            else if (known.contains(watch) || known.contains(fqn)) status = "UNKNOWN (declared, target not loaded yet)";
+            else status = "NOT-DECLARED";
+            out.add(watch + " -> " + status);
+        }
+        return out;
+    }
     public List<String> skippedMixins() { return this.skippedMixins; }
     public List<String> mixinApplyErrors() { return mixinApplyErrors; }
     public List<String> unknownDisabledGroups() { return this.unknownDisabledGroups; }

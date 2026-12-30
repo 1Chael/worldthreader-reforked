@@ -18,6 +18,23 @@ class WorldThreaderMixinPluginTest {
     }
 
     @Test
+    void watchSummaryClassifiesAppliedSkippedUnknown() {
+        var known = java.util.Set.of(
+                "dimension_change.player.instance_swap.ServerGamePacketListenerImplMixin",
+                "threadsafe_scoreboard.PlayerScoresMixin",
+                "threadsafe_scoreboard.atomic_arithmetic.OperationArgument$SimpleOperationMixin",
+                "threadsafe_scoreboard.atomic_arithmetic.Scoreboard$ScoreAccessMixin");
+        var applied = java.util.List.of("no2.worldthreader.mixin.threadsafe_scoreboard.PlayerScoresMixin");
+        var skipped = java.util.List.of("dimension_change.player.instance_swap.ServerGamePacketListenerImplMixin");
+        var lines = WorldThreaderMixinPlugin.watchSummary(applied, skipped, known, "no2.worldthreader.mixin");
+        assertEquals(4, lines.size());
+        assertTrue(lines.get(0).contains("SKIPPED"), lines.toString());
+        assertTrue(lines.get(1).contains("APPLIED"), lines.toString());
+        assertTrue(lines.get(2).contains("UNKNOWN"), lines.toString());
+        assertTrue(lines.get(3).contains("UNKNOWN"), lines.toString());
+    }
+
+    @Test
     void forcedApplyErrorIsRecorded_neverAutoFails_neverAutoDisables() {
         WorldThreaderMixinPlugin.mixinApplyErrors.clear();
         try {
