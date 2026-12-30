@@ -24,12 +24,13 @@ class DimensionStatsRendererTest {
         RollingWindow waiting = new RollingWindow(); waiting.add(5_000_000);
         RollingWindow own = new RollingWindow(); own.add(45_000_000);
         String output = DimensionStatsRenderer.render(snaps,
-                new DimensionStatsRenderer.MainSnapshot(waiting.snapshot(), own.snapshot()), null);
+                new DimensionStatsRenderer.MainSnapshot(waiting.snapshot(), own.snapshot()), null, 1.5D);
 
         assertTrue(output.contains("dimension | tick ms avg/max | wait ms avg | exclusive ms | idle %"), output);
         assertTrue(output.contains("minecraft:overworld | 30.000/30.000 | 10.000 | 5.000"), output);
         assertTrue(output.contains("minecraft:the_nether | 10.000/10.000 | 10.000 | 1.000"), output);
-        assertTrue(output.contains("speedupEstimate=1.333x"), output);
+        assertTrue(output.contains("coresBusy=1.500"), output);
+        assertFalse(output.contains("speedupEstimate"), output);
         assertTrue(output.contains("share minecraft:overworld=75.000% minecraft:the_nether=25.000%"), output);
         assertTrue(output.contains("minecraft:overworld=75.000%"), output); // share output key
         assertTrue(output.contains("main waitingAvgMs=5.000"), output);
