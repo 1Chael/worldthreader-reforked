@@ -2,7 +2,7 @@ package no2.worldthreader.commands;
 
 import com.mojang.brigadier.Command;
 import com.mojang.brigadier.CommandDispatcher;
-import com.mojang.brigadier.arguments.BoolArgumentType;
+import net.minecraft.commands.arguments.BooleanArgument;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.suggestion.Suggestions;
@@ -42,7 +42,8 @@ public final class WorldThreaderCommand {
 
     public static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
         LiteralArgumentBuilder<CommandSourceStack> root = Commands.literal("worldthreader")
-                .requires(source -> Commands.LEVEL_GAMEMASTERS.check(source.permissions()))
+                .requires(Commands.hasPermission(new net.minecraft.server.permissions.PermissionCheck.Require(
+                        net.minecraft.server.permissions.Permissions.COMMANDS_GAMEMASTER)))
                 .executes(WorldThreaderCommand::help);
 
         root.then(Commands.literal("info").executes(WorldThreaderCommand::info));
@@ -50,20 +51,19 @@ public final class WorldThreaderCommand {
         root.then(Commands.literal("watchdog").executes(WorldThreaderCommand::watchdog));
         root.then(Commands.literal("active")
                 .executes(WorldThreaderCommand::showActive)
-                .then(Commands.argument("value", BoolArgumentType.bool())
-                        .suggests(WorldThreaderCommand::suggestBooleans)
+                .then(Commands.argument("value", BooleanArgument.bool())
+                        .suggests(net.minecraft.commands.suggestions.SuggestLiteralString.suggestLiteral("true", "false"))
                         .executes(WorldThreaderCommand::setActive)));
         root.then(Commands.literal("debug")
                 .executes(WorldThreaderCommand::showDebug)
-                .then(Commands.argument("value", com.mojang.brigadier.arguments.StringArgumentType.word())
-                        .suggests(WorldThreaderCommand::suggestDebugLevels)
+                .then(Commands.argument("value", net.minecraft.commands.arguments.StringArgument.word())
+                        .suggests(net.minecraft.commands.suggestions.SuggestLiteralString.suggestLiteral("off", "basic", "detail"))
                         .executes(WorldThreaderCommand::setDebugLevel)));
         root.then(Commands.literal("reload").executes(WorldThreaderCommand::reload));
 
         LiteralArgumentBuilder<CommandSourceStack> stats = Commands.literal("stats").executes(WorldThreaderCommand::statsAll);
         stats.then(Commands.literal("reset").executes(WorldThreaderCommand::statsReset));
         stats.then(Commands.argument("dimension", IdentifierArgument.id())
-                .suggests(WorldThreaderCommand::suggestDimensions)
                 .executes(WorldThreaderCommand::statsDimension));
         root.then(stats);
 
@@ -151,7 +151,7 @@ public final class WorldThreaderCommand {
     }
 
     private static int setActive(CommandContext<CommandSourceStack> context) {
-        boolean value = BoolArgumentType.getBool(context, "value");
+        boolean value = BooleanArgument.getBool(context, "value");
         MinecraftServer server = context.getSource().getServer();
         boolean running = activeAtStart(server);
         if (server instanceof MinecraftServerExtended ext) {
@@ -167,7 +167,7 @@ public final class WorldThreaderCommand {
     }
 
     private static int setDebugLevel(CommandContext<CommandSourceStack> context) {
-        String value = com.mojang.brigadier.arguments.StringArgumentType.getString(context, "value");
+        String value = net.minecraft.commands.arguments.StringArgument.getString(context, "value");
         DebugLevel level;
         if (value.equalsIgnoreCase("true")) level = DebugLevel.DETAIL;
         else if (value.equalsIgnoreCase("false")) level = DebugLevel.BASIC;

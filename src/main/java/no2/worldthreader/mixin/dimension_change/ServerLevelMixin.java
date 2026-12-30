@@ -40,7 +40,7 @@ public abstract class ServerLevelMixin extends Level implements ServerWorldExten
     private WorldThreaderTickPhase tickPhase = WorldThreaderTickPhase.NONE;
 
     protected ServerLevelMixin(WritableLevelData writableLevelData, ResourceKey<Level> resourceKey, RegistryAccess registryAccess, Holder<DimensionType> holder, boolean bl, boolean bl2, long l, int i) {
-        super(writableLevelData, resourceKey, registryAccess, holder, bl, bl2, l, i);
+        super(writableLevelData, resourceKey, registryAccess, holder, bl, i);
     }
 
     @Shadow

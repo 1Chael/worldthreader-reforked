@@ -29,7 +29,7 @@ import java.util.function.BooleanSupplier;
 public abstract class ServerLevelMixin extends Level {
 
     protected ServerLevelMixin(WritableLevelData writableLevelData, ResourceKey<Level> resourceKey, RegistryAccess registryAccess, Holder<DimensionType> holder, boolean bl, boolean bl2, long l, int i) {
-        super(writableLevelData, resourceKey, registryAccess, holder, bl, bl2, l, i);
+        super(writableLevelData, resourceKey, registryAccess, holder, bl, i);
     }
 
     @Shadow
@@ -82,7 +82,7 @@ public abstract class ServerLevelMixin extends Level {
             ),
             slice = @Slice(
                     from = @At(value = "INVOKE", target = "Lnet/minecraft/server/level/ServerLevel;tickTime()V"),
-                    to = @At(value = "INVOKE", target = "Lnet/minecraft/server/level/ServerLevel;isDebug()Z")
+                    to = @At(value = "INVOKE", target = "Lnet/minecraft/world/ticks/LevelTicks;tick(JILjava/util/function/BiConsumer;)V")
             )
     )
     private void threadSafety2ForPretickTimeWeatherAndSleeping(BooleanSupplier shouldKeepTicking, CallbackInfo ci) {

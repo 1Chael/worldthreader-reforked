@@ -8,11 +8,14 @@ import static org.junit.jupiter.api.Assertions.*;
 class WorldThreaderMixinPluginTest {
 
     @Test
-    void declared71_and_scoreboardScoreAccessMixinNamed() {
+    void declared68_and_scoreboardScoreAccessMixinNamed() {
         WorldThreaderMixinPlugin p = new WorldThreaderMixinPlugin();
         p.onLoad("no2.worldthreader.mixin");
-        // knownMixins() holds both forms (short + FQN); declared count /2 = 71
-        assertEquals(71 * 2, p.knownMixins().size());
+        // knownMixins() holds both forms (short + FQN); declared count /2 = 68 on 26.4
+        // (OptionalDispenseItemBehaviorMixin and both dedicated_server_console mixins removed:
+        // 26.4 replaced their targets - dispense results are returned values, console source
+        // is created and null-checked by vanilla handleConsoleInputs).
+        assertEquals(68 * 2, p.knownMixins().size());
         assertTrue(p.knownMixins().contains("threadsafe_scoreboard.atomic_arithmetic.Scoreboard$ScoreAccessMixin"));
         assertTrue(p.knownMixins().contains("no2.worldthreader.mixin.threadsafe_scoreboard.atomic_arithmetic.Scoreboard$ScoreAccessMixin"));
     }
