@@ -12,7 +12,9 @@ import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.arguments.IdentifierArgument;
+import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import no2.worldthreader.WorldThreaderMixinPlugin;
@@ -291,8 +293,30 @@ public final class WorldThreaderCommand {
         } catch (Throwable ignored) { return "unknown"; }
     }
 
+    /** Colored in-game component; plain text content is identical to the input. */
+    public static Component colorComponent(String message) {
+        MutableComponent root = Component.empty();
+        String[] lines = message.split("\n", -1);
+        for (int i = 0; i < lines.length; i++) {
+            if (i > 0) root.append("\n");
+            String line = lines[i];
+            ChatFormatting color;
+            if (line.startsWith("total dimensions=")) color = ChatFormatting.GOLD;
+            else if (line.contains("stall") || line.contains("expired") || line.contains("FAILED")) color = ChatFormatting.RED;
+            else if (line.contains(" | ") || line.startsWith("dimension |")) color = ChatFormatting.AQUA;
+            else if (line.startsWith("sinceStart") || line.startsWith("exclusiveWaitBuckets")) color = ChatFormatting.GRAY;
+            else color = ChatFormatting.WHITE;
+            root.append(Component.literal(line).withStyle(color));
+        }
+        return root;
+    }
+
     private static int reply(CommandContext<CommandSourceStack> context, String message) {
-        context.getSource().sendSuccess(() -> Component.literal(message), false);
+        CommandSourceStack source = context.getSource();
+        // Colors only in game (player source); console/RCON/command-block output stays clean plain text.
+        Component component = source.getEntity() instanceof net.minecraft.server.level.ServerPlayer
+                ? colorComponent(message) : Component.literal(message);
+        source.sendSuccess(() -> component, false);
         return Command.SINGLE_SUCCESS;
     }
 }
