@@ -46,3 +46,10 @@
 - JFR at 15 (jfr15x.jfr): readable by jdk25 jfr tool. GC total pause 0.762s/69s (~1.1%). ExecutionSample hotspots are vanilla blockstate/collision (PalettedContainer.get, BlockCollisions) = entity movement work. ThreadPark: 9818/10989 parks are Phaser$QNode.
 - Floor: off15 58.48ms / 6 physical cores = 9.7ms rough floor vs current 12.35ms (~27% above). Not within 20% by rough formula, but stop rule is the 3-fail rule.
 - 6/9/12 confirmation runs: NOT RUN (stop rule met first).
+
+## Beta.5 prep (31 Dec)
+- Crash safety: markers in overworld+nether survived inject-hang crash + restart (MARKER-*-OK, no save errors).
+- Player data (test mod: UUID map, cached player, mixin field, Fabric attachment, CCA): without WT all survive; with WT swap identity changes, UUID map + CCA survive, mixin field LOST, Fabric attachments were LOST -> fixed by copying Entity.dataAttachments on swap (verified live ATTACHOK after tp+portal; red test first). Rest lost: ServerPlayer.camera (fake-player artifact), previousDimension/Location (expected).
+- Removed-mixin analysis (26.4): dispense result-returning API, console queue+server-thread source creation — no shared-field writes, no fix needed.
+- Timer cost: ~0.41us/tick/dim from clock calls (microbench); in-vivo on/off unverified.
+- verify-all beta5: all branches 138/138 tests, boot ready. Variant boots 26.1/26.1.1/26.4 ready.
