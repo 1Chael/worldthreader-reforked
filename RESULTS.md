@@ -38,3 +38,11 @@
 
 ## Heap 3G screen — DISCARDED
 - heap3 median 12.53ms vs baseline 12.35ms. No gain. (GC was only ~1.1% of JFR time.)
+
+## Ring-off screen — DISCARDED as optimization; timestamp reuse kept as hygiene
+- ringoff median 12.39ms vs baseline 12.35ms. No gain.
+- Third consecutive failed experiment (slot-limit, heap3G, ring-off) -> stop rule met.
+- Kept: timestamp reuse in WorldThreadProgress (behavior-neutral), merged to dev. Ring toggle dropped before merge.
+- JFR at 15 (jfr15x.jfr): readable by jdk25 jfr tool. GC total pause 0.762s/69s (~1.1%). ExecutionSample hotspots are vanilla blockstate/collision (PalettedContainer.get, BlockCollisions) = entity movement work. ThreadPark: 9818/10989 parks are Phaser$QNode.
+- Floor: off15 58.48ms / 6 physical cores = 9.7ms rough floor vs current 12.35ms (~27% above). Not within 20% by rough formula, but stop rule is the 3-fail rule.
+- 6/9/12 confirmation runs: NOT RUN (stop rule met first).

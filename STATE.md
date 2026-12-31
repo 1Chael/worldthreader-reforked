@@ -1,7 +1,6 @@
 # STATE — autonomous run
-- done: crash fix merged to dev (897aac4, edabc08); inactive Enderman verified live, no crash
-- next: benchmark protocol (Claude speed-up rules): reuse baseline, rerun once/session;
-  screen changes at 15 dims x3 runs; confirm 3+15 x5 only if >5% over noise; 6/9/12 once at end on best build
-- in flight: production-server trial (template-3 + inst/off pair), bench-prod.sh
-- resume: git switch dev; this file + RESULTS.md; bench scripts in /tmp/opencode/bench/
-- bench load v2: carpet fake players per dimension (user suggestion 31 Dec)
+- done: crash fix; Step1 timing; baseline 15 (12.35ms median); floor 9.7ms rough; torture PASS baseline/slot6/slot1
+- experiments: slot-limit DISCARDED, heap3G DISCARDED, ring-off DISCARDED (3 consecutive fails -> STOP)
+- kept: crash fix, tick timing, timestamp reuse (all on dev)
+- next: human decision — barrier wake-up redesign is NEEDS REVIEW territory; nothing unblocked in experiment queue
+- resume: git switch dev; this file + RESULTS.md
