@@ -588,6 +588,12 @@ public class WorldThreadingManager implements ExclusiveAccess.Ownership {
 		throw new IllegalArgumentException("Expected ServerLevel as argument!");
 	}
 
+	/** Null manager (threading inactive) means vanilla behavior: never avoid, never throw. */
+	public static boolean shouldAvoidOtherDimensionAccess(ServerLevel level) {
+		WorldThreadingManager manager = get(level);
+		return manager != null && manager.isMultiThreadedPhase();
+	}
+
 	public boolean isMultiThreadedPhase() {
 		return this.isMultiThreadedPhase;
 	}
