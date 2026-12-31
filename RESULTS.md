@@ -17,3 +17,10 @@
 ## Bench load update
 - User suggests Carpet fake players (fabric-carpet-26.2+v260616.jar in PatchPolymer test-server mods) as bot load: real ServerPlayer ticking, no client.
 - Plan: add carpet jar to production bench server mods; template setup spawns one fake player per dimension and teleports it into that dimension's load area.
+
+## Baseline 15 dims installed (production server, fixed heap 2G, AlwaysPreTouch, Ryzen 5 6600H 6c/12t @ ~2GHz)
+- Sprint mspt: 12.35 / 12.07 / 12.75 (median 12.35, spread 5.5%)
+- tickBreakdown avg: total 11.55ms cpu 5.83 barrier 4.82 (barrier2 post-tick sync 4.20) exclusive 0.05 other 0.87
+- acquisitionsPerTick: MinecraftServer.acquireSingleThreadedWorldAccess=0.067
+- Trial 3 dims: inst 2.11ms vs off 1.74ms (off ERROR is saved gamerules parse, stripped per-run now)
+- Floor: pending off15 run. Rough estimate from user np-15 (different settings): ~66ms/12 cores = 5.5ms.
