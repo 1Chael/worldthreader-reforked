@@ -588,6 +588,35 @@ public class WorldThreadingManager implements ExclusiveAccess.Ownership {
 		throw new IllegalArgumentException("Expected ServerLevel as argument!");
 	}
 
+	/**
+	 * Copies one field value from old player instance to swapped new instance (vanilla keeps one
+	 * instance, so anything not in restoreFrom's copied set is lost on swap unless copied here).
+	 * Returns false when the field does not exist; never throws.
+	 */
+	public static boolean copyEntityField(Object from, Object to, String fieldName) {
+		try {
+			Class<?> c = from.getClass();
+			java.lang.reflect.Field field = null;
+			while (c != null && field == null) {
+				try { field = c.getDeclaredField(fieldName); } catch (NoSuchFieldException e) { c = c.getSuperclass(); }
+			}
+			if (field == null) return false;
+			field.setAccessible(true);
+			Object value = field.get(from);
+			Class<?> dc = to.getClass();
+			java.lang.reflect.Field dest = null;
+			while (dc != null && dest == null) {
+				try { dest = dc.getDeclaredField(fieldName); } catch (NoSuchFieldException e) { dc = dc.getSuperclass(); }
+			}
+			if (dest == null) return false;
+			dest.setAccessible(true);
+			dest.set(to, value);
+			return true;
+		} catch (Throwable ignored) {
+			return false;
+		}
+	}
+
 	/** Null manager (threading inactive) means vanilla behavior: never avoid, never throw. */
 	public static boolean shouldAvoidOtherDimensionAccess(ServerLevel level) {
 		WorldThreadingManager manager = get(level);
