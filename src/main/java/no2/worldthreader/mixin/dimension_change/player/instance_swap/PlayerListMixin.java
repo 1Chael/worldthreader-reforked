@@ -20,6 +20,7 @@ import net.minecraft.world.phys.Vec3;
 import no2.worldthreader.common.mixin_support.interfaces.EntityExtended;
 import no2.worldthreader.common.mixin_support.interfaces.ServerPlayerInstanceSwapper;
 import no2.worldthreader.common.thread.ThreadLocals;
+import no2.worldthreader.common.thread.WorldThreadingManager;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
@@ -62,6 +63,10 @@ public abstract class PlayerListMixin implements ServerPlayerInstanceSwapper {
                 newPlayer.fishing = previousPlayer.fishing;
                 //Thread safety of the field implemented in FishingRodItemMixin
             }
+
+            //Fabric data attachments live in Entity.dataAttachments; vanilla keeps one instance
+            //so they survive, but the swapped copy starts with none. Share the same map.
+            WorldThreadingManager.copyEntityField(previousPlayer, newPlayer, "dataAttachments");
 
             //Others fields like this might be relevant but hard to track down, not doing it for now
             //        newPlayer.startingToFallPosition = previousPlayer.startingToFallPosition;
