@@ -30,3 +30,8 @@
 - Torture baseline (installed): WT-PASS counters + entities.
 - Slot-limit experiment (exp/slot-limit, NEEDS REVIEW, not merged): torture PASS at slot=6 and slot=1 (no deadlock).
 - Screening at 15 (slot 6/8/12 x3 runs each) in progress; pass bar: median < 11.73ms (5% under baseline median, beyond 5.5% noise spread check).
+
+## Slot-limit screen at 15 dims — DISCARDED
+- slot6 median 12.61ms, slot8 12.55ms, slot12 12.32ms vs baseline 12.35ms (noise spread 5.5%).
+- No value beats baseline by 5%. Discarded per loop rules; branch exp/slot-limit kept unmerged, labelled NEEDS REVIEW.
+- Torture passed at slot=6 and slot=1 before screening.
