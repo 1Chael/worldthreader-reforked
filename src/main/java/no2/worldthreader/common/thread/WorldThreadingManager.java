@@ -152,6 +152,7 @@ public class WorldThreadingManager implements ExclusiveAccess.Ownership {
 		if (timing == null) return;
 		timing.reset();
 		timing.startedNanos = System.nanoTime();
+		timing.cpuStartedNanos = currentThreadCpuNanos(thread);
 	}
 
 	/** Completes one tick. Compute excludes barrier waits. */
@@ -159,20 +160,28 @@ public class WorldThreadingManager implements ExclusiveAccess.Ownership {
 		TickTiming timing = this.tickTimingByThread.get(thread);
 		if (timing == null || timing.startedNanos <= 0L) return;
 		long totalNanos = Math.max(0L, System.nanoTime() - timing.startedNanos);
-		long barrierNanos = Math.min(totalNanos, Math.max(0L, timing.barrierWaitNanos));
+		long cpuNanos = Math.max(0L, currentThreadCpuNanos(thread) - timing.cpuStartedNanos);
 		long exclusiveWaitNanos = Math.max(0L, timing.exclusiveWaitNanos);
 		long exclusiveHoldNanos = Math.max(0L, timing.exclusiveHoldNanos);
-		long computeNanos = DimensionStats.computeNanos(totalNanos, barrierNanos, exclusiveWaitNanos);
 		DimensionStats stats = this.statsByThread.get(thread);
-		if (stats != null) stats.recordTick(computeNanos, barrierNanos, exclusiveWaitNanos, exclusiveHoldNanos);
+		if (stats != null) stats.recordTickDetailed(totalNanos, cpuNanos, timing.barrierPointNanos, exclusiveWaitNanos, exclusiveHoldNanos);
 		timing.reset();
 	}
 
 	public void statsCancelTick(Thread thread) { TickTiming t=this.tickTimingByThread.get(thread); if(t!=null)t.reset(); }
 
 	private void addBarrierWait(Thread thread, long nanos) {
+		addBarrierWait(thread, nanos, false);
+	}
+
+	private void addBarrierWait(Thread thread, long nanos, boolean withinTick) {
 		TickTiming timing = this.tickTimingByThread.get(thread);
-		if (timing != null && nanos > 0) timing.barrierWaitNanos += nanos;
+		if (timing == null || nanos <= 0) return;
+		timing.barrierWaitNanos += nanos;
+		if (withinTick && timing.startedNanos > 0L) {
+			int idx = Math.min(timing.barrierPointIndex++, DimensionStats.BARRIER_POINT_COUNT - 1);
+			timing.barrierPointNanos[idx] += nanos;
+		}
 	}
 
 	private void addExclusiveWait(Thread thread, long nanos) {
@@ -241,8 +250,16 @@ public class WorldThreadingManager implements ExclusiveAccess.Ownership {
 	}
 
 	private static final class TickTiming {
-		long startedNanos; long barrierWaitNanos; long exclusiveWaitNanos; long exclusiveHoldNanos; long exclusiveAcquiredNanos;
-		void reset() { this.startedNanos=0; this.barrierWaitNanos=0; this.exclusiveWaitNanos=0; this.exclusiveHoldNanos=0; this.exclusiveAcquiredNanos=0; }
+		long startedNanos; long cpuStartedNanos; long barrierWaitNanos; long exclusiveWaitNanos; long exclusiveHoldNanos; long exclusiveAcquiredNanos;
+		final long[] barrierPointNanos = new long[DimensionStats.BARRIER_POINT_COUNT];
+		int barrierPointIndex;
+		void reset() { this.startedNanos=0; this.cpuStartedNanos=0; this.barrierWaitNanos=0; this.exclusiveWaitNanos=0; this.exclusiveHoldNanos=0; this.exclusiveAcquiredNanos=0; java.util.Arrays.fill(this.barrierPointNanos, 0L); this.barrierPointIndex=0; }
+	}
+
+	private static final java.lang.management.ThreadMXBean TICK_CPU_BEAN = java.lang.management.ManagementFactory.getThreadMXBean();
+
+	private static long currentThreadCpuNanos(Thread thread) {
+		try { long v = TICK_CPU_BEAN.getThreadCpuTime(thread.getId()); return Math.max(0L, v); } catch (Throwable ignored) { return 0L; }
 	}
 
 	public void worldthreader$markRunning(Thread t, String dimension) {
@@ -571,6 +588,12 @@ public class WorldThreadingManager implements ExclusiveAccess.Ownership {
 		throw new IllegalArgumentException("Expected ServerLevel as argument!");
 	}
 
+	/** Null manager (threading inactive) means vanilla behavior: never avoid, never throw. */
+	public static boolean shouldAvoidOtherDimensionAccess(ServerLevel level) {
+		WorldThreadingManager manager = get(level);
+		return manager != null && manager.isMultiThreadedPhase();
+	}
+
 	public boolean isMultiThreadedPhase() {
 		return this.isMultiThreadedPhase;
 	}
@@ -719,7 +742,7 @@ public class WorldThreadingManager implements ExclusiveAccess.Ownership {
 				this.barrierExpired(phaser, "barrier wait timeout");
 				throw new RuntimeException(timeout); // unreachable
 			}
-			addBarrierWait(Thread.currentThread(), System.nanoTime() - waitStart);
+			addBarrierWait(Thread.currentThread(), System.nanoTime() - waitStart, phaser == this.withinTickBarrier);
 			this.worldthreader$touch("barrier-done");
 			this.maybeMetricsSummary();
 			return nextPhase;
@@ -775,6 +798,10 @@ public class WorldThreadingManager implements ExclusiveAccess.Ownership {
 		this.exclusiveAccess.waitForExclusiveWorldAccess(noDebug);
 		long waitNanos = System.nanoTime() - exclusiveStartNanos;
 		addExclusiveWait(currentThread, waitNanos);
+		if (!reentrant && this.exclusiveAccess.exclusiveHolder() == currentThread) {
+			DimensionStats st = this.statsByThread.get(currentThread);
+			if (st != null) st.recordAcquisition(this.exclusiveAccess.acquisitionSource());
+		}
 		if (this.debugLevel == DebugLevel.DETAIL) recordDetailSource(currentThread, waitNanos, reentrant);
 		WorldThreadProgress prog = this.progressByThread.get(currentThread);
 		if (prog != null) prog.recordEvent(reentrant ? "exclusive-reentrant" : "exclusive-acquire", "", currentThread.getName());
