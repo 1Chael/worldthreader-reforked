@@ -24,3 +24,9 @@
 - acquisitionsPerTick: MinecraftServer.acquireSingleThreadedWorldAccess=0.067
 - Trial 3 dims: inst 2.11ms vs off 1.74ms (off ERROR is saved gamerules parse, stripped per-run now)
 - Floor: pending off15 run. Rough estimate from user np-15 (different settings): ~66ms/12 cores = 5.5ms.
+
+## Floor + torture + slot experiment
+- Off (jar removed) 15 dims: 58.48ms -> rough floor 58.48/6 physical cores = 9.7ms. Current 12.35ms = ~27% above floor.
+- Torture baseline (installed): WT-PASS counters + entities.
+- Slot-limit experiment (exp/slot-limit, NEEDS REVIEW, not merged): torture PASS at slot=6 and slot=1 (no deadlock).
+- Screening at 15 (slot 6/8/12 x3 runs each) in progress; pass bar: median < 11.73ms (5% under baseline median, beyond 5.5% noise spread check).
