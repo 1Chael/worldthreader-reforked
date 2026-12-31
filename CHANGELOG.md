@@ -2,6 +2,33 @@ Worldthreader 3.1.0 for 26.2.x is the first release for 26.2.
 Please report any issues you encounter to the [issue tracker of worldthreader](https://github.com/2No2Name/worldthreader/issues). As worldthreader likely comes with massive mod compatibility issues, please do not report crashes and issues to other mods' issue trackers before confirming the issue without worldthreader.
 
 
+## 4.0.0-beta.5+mc26.2 — Worldthreader Reforked
+
+**BETA / EXPERIMENTAL. Unofficial fork. Back up your world.**
+
+### Fixes
+- **POI owning-thread:** POI updates run inline only on the level's owning thread; everyone else queues via vanilla `server.execute` (fixes off-owner POI corruption with C2ME workers).
+- **Exclusive-access permits:** late reacquire permits are drained and pooled into the shared yielding pool; every requester waits for all N. Two-requester private-credit deadlock fixed.
+- **Inactive crash:** null-guard `WorldThreadingManager` in NeutralMob anger handling — `activeAtStart=false` servers no longer crash ticking Endermen (also present in beta.3).
+- **Player data attachments:** Fabric data attachments (`Entity.dataAttachments`) are copied to the swapped `ServerPlayer` on dimension change; they were previously lost. UUID-keyed data and Cardinal Components already survived.
+- **Player swap skipped when inactive:** single-threaded servers keep the vanilla reused `ServerPlayer` instance.
+- **Clean-build fix:** `sourcesJar` now declares its `generateBuildInfo` dependency.
+
+### Features
+- **Bounded diagnostics:** `debug/worldthreader/diag.log` (one line per episode, gzip rotation) and `incidents/*.txt.gz`, 20 MB folder cap, commit hash in headers, 512-event per-thread rings written only into incidents. `/worldthreader debug off|basic|detail` live levels, `/worldthreader reload`, detail top-10 exclusive sources. Hang detection: requester ≥2 s, no-progress ≥5 s, JVM-pause labelling — report only.
+- **Tick breakdown:** `/worldthreader stats` shows total/cpu/barrier-per-point/exclusive/other plus acquisitions per tick by source; total line now reports `coresBusy` from thread CPU time.
+- **`/worldthreader report`:** zip of versions, mod list, debug folder and `latest.log` with IP addresses redacted; review before sharing.
+- **Colored in-game output:** `/worldthreader` messages are colored for players, plain text in console/logs.
+
+### Ports in this beta
+- 26.1.2 (also booted on 26.1 and 26.1.1), 26.3 (gameplay untested), 26.4.1 (also booted on 26.4). Each jar loads only on versions it was booted on (`fabric.mod.json` ranges).
+
+### Known issues
+- 26.3 port: compiles, tests pass, boots — portal/pregen gameplay not yet verified.
+- Mixin-added fields on `ServerPlayer` are still lost on swap (only the copied field set survives); cached `ServerPlayer` references held by other mods go stale on dimension change (inherent to the swap).
+- Slot-limit experiment (discarded, not in this build): no measured gain at 6/8/12/15 dimensions.
+- Rare exclusive-access hang remains possible; watchdog crash after **60 s**; **keep backups.**
+
 ## 4.0.0-beta.3+mc26.2 — Worldthreader Reforked
 
 **BETA / EXPERIMENTAL. Unofficial fork. Back up your world.**
