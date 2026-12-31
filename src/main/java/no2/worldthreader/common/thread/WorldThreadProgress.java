@@ -30,8 +30,12 @@ public final class WorldThreadProgress {
     }
 
     public void recordEvent(String phase, String barrier, String source) {
+        recordEvent(System.nanoTime(), phase, barrier, source);
+    }
+
+    public void recordEvent(long nowNanos, String phase, String barrier, String source) {
         int idx = this.ringNext;
-        this.ringNanos[idx] = System.nanoTime();
+        this.ringNanos[idx] = nowNanos;
         this.ringPhase[idx] = phase;
         this.ringBarrier[idx] = barrier;
         this.ringSource[idx] = source;
@@ -52,16 +56,18 @@ public final class WorldThreadProgress {
     }
 
     public void touch(String phase) {
+        long now = System.nanoTime();
         this.phase = phase;
         this.startOfTickBarrier = false;
-        this.lastProgressNanos = System.nanoTime();
-        recordEvent(phase, "", phase);
+        this.lastProgressNanos = now;
+        recordEvent(now, phase, "", phase);
     }
 
     public void touchBarrier(String phase, boolean startOfTick) {
+        long now = System.nanoTime();
         this.phase = phase;
-        this.lastProgressNanos = System.nanoTime();
-        recordEvent(phase, startOfTick ? "tick" : "withinTick", phase);
+        this.lastProgressNanos = now;
+        recordEvent(now, phase, startOfTick ? "tick" : "withinTick", phase);
         this.startOfTickBarrier = startOfTick;
     }
 

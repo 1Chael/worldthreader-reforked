@@ -78,6 +78,40 @@ public final class DimensionStatsRenderer {
         sb.append('\n').append("exclusiveWaitBuckets <50ms=").append(buckets[0])
                 .append(" <500ms=").append(buckets[1]).append(" <2s=").append(buckets[2])
                 .append(" <5s=").append(buckets[3]).append(" >=5s=").append(buckets[4]);
+        // Step-1 tick breakdown: averages over rolling ticks, never double-counted.
+        {
+            long ticks = 0; double tTot = 0, tCpu = 0, tBarrier = 0, tExcl = 0, tOther = 0;
+            double[] pointAvg = new double[DimensionStats.BARRIER_POINT_COUNT];
+            java.util.Map<String, Long> acq = new java.util.HashMap<>();
+            for (DimensionStats.Snapshot s : shown) {
+                long tk = Math.max(1L, s.total().ticks());
+                ticks += tk;
+                tTot += s.total().mean() * tk; tCpu += s.cpu().mean() * tk;
+                tBarrier += s.barrierWait().mean() * tk; tExcl += s.exclusiveWait().mean() * tk;
+                tOther += s.other().mean() * tk;
+                if (s.barrierPoints() != null) for (int i = 0; i < Math.min(pointAvg.length, s.barrierPoints().length); i++) {
+                    if (s.barrierPoints()[i] != null) pointAvg[i] += s.barrierPoints()[i].mean() * tk;
+                }
+                if (s.acquisitionsBySource() != null) s.acquisitionsBySource().forEach((k, v) -> acq.merge(k, v, Long::sum));
+            }
+            if (ticks > 0) {
+                sb.append('\n').append("tickBreakdown totalMs=").append(fmt(ms((long)(tTot / ticks))))
+                        .append(" cpuMs=").append(fmt(ms((long)(tCpu / ticks))))
+                        .append(" barrierMs=").append(fmt(ms((long)(tBarrier / ticks))))
+                        .append(" exclusiveMs=").append(fmt(ms((long)(tExcl / ticks))))
+                        .append(" otherMs=").append(fmt(ms((long)(tOther / ticks))));
+                for (int i = 0; i < pointAvg.length; i++) {
+                    if (pointAvg[i] > 0) sb.append(" barrier").append(i).append("Ms=").append(fmt(ms((long)(pointAvg[i] / ticks))));
+                }
+                if (!acq.isEmpty()) {
+                    sb.append('\n').append("acquisitionsPerTick");
+                    StringBuilder out = sb;
+                    long ticksFinal = ticks;
+                    acq.entrySet().stream().sorted((a, b) -> Long.compare(b.getValue(), a.getValue())).limit(5)
+                            .forEach(e -> out.append(' ').append(e.getKey()).append('=').append(fmt((double) e.getValue() / (double) ticksFinal)));
+                }
+            }
+        }
         // Rolling last ~1200 ticks (1 min) + since-start; `stats reset` clears both.
         return sb.toString();
     }
