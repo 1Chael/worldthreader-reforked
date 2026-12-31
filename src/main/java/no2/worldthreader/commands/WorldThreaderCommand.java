@@ -61,6 +61,7 @@ public final class WorldThreaderCommand {
                         .suggests(WorldThreaderCommand::suggestDebugLevels)
                         .executes(WorldThreaderCommand::setDebugLevel)));
         root.then(Commands.literal("reload").executes(WorldThreaderCommand::reload));
+        root.then(Commands.literal("report").executes(WorldThreaderCommand::report));
 
         LiteralArgumentBuilder<CommandSourceStack> stats = Commands.literal("stats").executes(WorldThreaderCommand::statsAll);
         stats.then(Commands.literal("reset").executes(WorldThreaderCommand::statsReset));
@@ -80,6 +81,7 @@ public final class WorldThreaderCommand {
                 /worldthreader active [true|false] - next-start mode; never changes running mode
                 /worldthreader debug [off|basic|detail] - live per-server debug level (true=detail, false=basic)
                 /worldthreader reload - reread debug settings from config (active still needs restart)
+                /worldthreader report - zip versions, mod list, debug folder, latest.log (IPs redacted); review before sharing
                 /worldthreader stats - per-dimension timing table
                 /worldthreader stats reset - clear rolling + total windows
                 /worldthreader stats <dimension> - one dimension
@@ -285,6 +287,78 @@ public final class WorldThreaderCommand {
     }
 
     private static String mode(boolean active) { return active ? "multithreaded" : "single-threaded"; }
+
+    private static final java.util.regex.Pattern IPV4 = java.util.regex.Pattern.compile(
+            "(?<![0-9A-Za-z])(?:(?:25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])\\.){3}(?:25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])(?![0-9A-Za-z])");
+    private static final java.util.regex.Pattern IPV6 = java.util.regex.Pattern.compile(
+            "(\\[[0-9a-fA-F:.]+\\](?::\\d+)?|(?<![0-9A-Fa-f:])(?:[0-9a-fA-F]{0,4}:){2,7}[0-9a-fA-F]{0,4}(?![0-9A-Fa-f:]))");
+
+    public static String redactIps(String text) {
+        if (text == null) return "";
+        return IPV6.matcher(IPV4.matcher(text).replaceAll("<redacted-ip>")).replaceAll("<redacted-ip>");
+    }
+
+    /** Writes versions/mods/latest.log/debug-folder zip; text entries are IP-redacted. */
+    public static void writeReport(java.nio.file.Path zip, java.nio.file.Path debugDir,
+                                   java.nio.file.Path latestLog, String versionsText, String modsText) throws java.io.IOException {
+        try (var out = new java.util.zip.ZipOutputStream(java.nio.file.Files.newOutputStream(zip))) {
+            writeEntry(out, "versions.txt", redactIps(versionsText).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            writeEntry(out, "mods.txt", redactIps(modsText).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            if (latestLog != null && java.nio.file.Files.exists(latestLog)) {
+                writeEntry(out, "logs/latest.log",
+                        redactIps(java.nio.file.Files.readString(latestLog, java.nio.charset.StandardCharsets.UTF_8))
+                                .getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            }
+            if (debugDir != null && java.nio.file.Files.isDirectory(debugDir)) {
+                try (var stream = java.nio.file.Files.walk(debugDir)) {
+                    for (java.nio.file.Path f : stream.filter(java.nio.file.Files::isRegularFile).sorted().toList()) {
+                        String name = "debug/" + debugDir.relativize(f).toString().replace('\\', '/');
+                        byte[] bytes;
+                        String fn = f.getFileName().toString().toLowerCase(java.util.Locale.ROOT);
+                        if (fn.endsWith(".log") || fn.endsWith(".txt")) {
+                            bytes = redactIps(java.nio.file.Files.readString(f, java.nio.charset.StandardCharsets.UTF_8))
+                                    .getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                        } else {
+                            bytes = java.nio.file.Files.readAllBytes(f);
+                        }
+                        writeEntry(out, name, bytes);
+                    }
+                }
+            }
+        }
+    }
+
+    private static void writeEntry(java.util.zip.ZipOutputStream out, String name, byte[] bytes) throws java.io.IOException {
+        out.putNextEntry(new java.util.zip.ZipEntry(name));
+        out.write(bytes);
+        out.closeEntry();
+    }
+
+    private static int report(CommandContext<CommandSourceStack> context) {
+        MinecraftServer server = context.getSource().getServer();
+        try {
+            java.nio.file.Path serverDir = server.getServerDirectory();
+            java.nio.file.Path debugDir = serverDir.resolve("debug").resolve("worldthreader");
+            java.nio.file.Files.createDirectories(debugDir);
+            String versions = "worldthreader=" + worldthreaderVersion()
+                    + " commit=" + no2.worldthreader.common.thread.BuildInfo.COMMIT + "\n"
+                    + "minecraft=" + server.getServerVersion() + "\n"
+                    + "java=" + System.getProperty("java.version") + "\n"
+                    + "loader=" + FabricLoader.getInstance().getModContainer("fabricloader")
+                            .map(c -> c.getMetadata().getVersion().getFriendlyString()).orElse("unknown") + "\n"
+                    + "active=" + activeAtStart(server) + "\n";
+            StringBuilder mods = new StringBuilder();
+            FabricLoader.getInstance().getAllMods().stream()
+                    .sorted(java.util.Comparator.comparing(c -> c.getMetadata().getId()))
+                    .forEach(c -> mods.append(c.getMetadata().getId()).append('=')
+                            .append(c.getMetadata().getVersion().getFriendlyString()).append('\n'));
+            java.nio.file.Path zip = debugDir.resolve("report-" + System.currentTimeMillis() + ".zip");
+            writeReport(zip, debugDir, serverDir.resolve("logs/latest.log"), versions, mods.toString());
+            return reply(context, "Report written: " + zip + " — review it yourself before sharing (IP addresses redacted).");
+        } catch (Exception e) {
+            return reply(context, "Report failed: " + e.getMessage());
+        }
+    }
 
     private static String worldthreaderVersion() {
         try {
