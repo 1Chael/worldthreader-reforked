@@ -32,7 +32,7 @@ public interface NeutralMobMixin {
     private @Nullable LivingEntity avoidOtherDimensionAccess(@Nullable EntityReference<LivingEntity> reference, Level level, Operation<LivingEntity> original, @Share("playerGameMode") LocalRef<GameType> gameModeRef) {
         if (reference != null && level instanceof ServerLevel serverLevel) {
             WorldThreadingManager worldThreadingManager = WorldThreadingManager.get(serverLevel);
-            if (worldThreadingManager.isMultiThreadedPhase()) {
+            if (worldThreadingManager != null && worldThreadingManager.isMultiThreadedPhase()) {
                 UUID uuid = reference.getUUID();
                 if (!worldThreadingManager.wasUUIDAPlayer(uuid)) {
                     return null; //instanceof Player will return false
