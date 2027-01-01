@@ -15,8 +15,8 @@ Please report any issues you encounter to the [issue tracker of worldthreader](h
 - **26.4 barrier:** use the first matching profiler push for the within-tick barrier injection, preventing an extra Overworld-only barrier.
 
 ### Verification
-- Candidate suite passed 151/151 tests and `./gradlew build` on 26.2, 26.1, 26.1.1, 26.1.2, 26.3, 26.4, and 26.4.1. The six non-26.2 builds used beta.5 version metadata while compiling the full candidate patch.
-- Active server boot and graceful stop passed on 26.2; bounded boot/stop checks passed on 26.1, 26.1.1, 26.1.2, and 26.4.1. The 26.3 and 26.4 builds were compile/test checks only.
+- Candidate suite passed 151/151 tests on 26.2 and 142/142 on 26.1, 26.1.1, 26.1.2, 26.3, 26.4, and 26.4.1; full Gradle builds succeeded on all seven variants.
+- All seven versioned jars reached `Done`, reported `active=true` and multithreaded mode, and stopped cleanly in bounded smoke checks.
 - Live command-block and redstone tests exercised both relevant dimensions. They do not establish race freedom.
 
 ### Known issues
