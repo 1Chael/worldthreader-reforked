@@ -13,6 +13,20 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class HangDetectorTest {
     @Test @Timeout(value = 5, unit = TimeUnit.SECONDS)
+    void idlePausedStartOfTickWaitIsNotReportedAsNoProgress() {
+        Thread worker = new Thread("idle-start-barrier");
+        var progress = new WorldThreadProgress(worker);
+        progress.touchBarrier("barrier-arrive", true);
+        long now = progress.lastProgressNanos() + HangDetector.NO_PROGRESS_NANOS;
+        var idle = new StallWatchdog.Snapshot(List.of(progress), null, null, null, List.of(), true);
+        var active = new StallWatchdog.Snapshot(List.of(progress), null, null, null, List.of(), false);
+
+        assertTrue(HangDetector.classify(idle, now, 0L, 0L).isEmpty());
+        assertTrue(HangDetector.classify(active, now, 0L, 0L).stream()
+                .anyMatch(line -> line.contains("no-progress") && line.contains("idle-start-barrier")));
+    }
+
+    @Test @Timeout(value = 5, unit = TimeUnit.SECONDS)
     void requester2sWhileOthersAtBarrier() {
         Thread a = new Thread("a"), b = new Thread("b");
         var pa = new WorldThreadProgress(a); pa.touch("exclusive-wait");
