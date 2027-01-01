@@ -2,6 +2,30 @@ Worldthreader 3.1.0 for 26.2.x is the first release for 26.2.
 Please report any issues you encounter to the [issue tracker of worldthreader](https://github.com/2No2Name/worldthreader/issues). As worldthreader likely comes with massive mod compatibility issues, please do not report crashes and issues to other mods' issue trackers before confirming the issue without worldthreader.
 
 
+## 4.0.0-beta.6+mc26.2 — Worldthreader Reforked
+
+**BETA / EXPERIMENTAL. Unofficial fork. Back up your world.**
+
+### Fixes
+- **Exclusive-access termination:** serialize ownership publication, requester registration, release, and termination. Defer ownership restoration on crash until workers have stopped.
+- **Shutdown chunk requests:** close tracked off-thread chunk requests at normal shutdown and cancel requests that cannot complete safely.
+- **Teleport inbox:** keep stable per-source queues so concurrent destination drains cannot orphan a producer's enqueue. Preserve older unvisited transfers ahead of newer arrivals after an arrival failure.
+- **Arrival cleanup:** restore temporary entity arrival context when processing fails and retain unvisited transfers for later handling.
+- **Shared state:** include random-sequence accessors in the existing exclusive-access guard and synchronize the shared weak redstone-torch map.
+- **26.4 barrier:** use the first matching profiler push for the within-tick barrier injection, preventing an extra Overworld-only barrier.
+
+### Verification
+- Candidate suite passed 151/151 tests and `./gradlew build` on 26.2, 26.1, 26.1.1, 26.1.2, 26.3, 26.4, and 26.4.1. The six non-26.2 builds used beta.5 version metadata while compiling the full candidate patch.
+- Active server boot and graceful stop passed on 26.2; bounded boot/stop checks passed on 26.1, 26.1.1, 26.1.2, and 26.4.1. The 26.3 and 26.4 builds were compile/test checks only.
+- Live command-block and redstone tests exercised both relevant dimensions. They do not establish race freedom.
+
+### Known issues
+- A hard-parked worker can prevent the server thread from reaching the shutdown hook. Shutdown cannot safely restore ownership while that worker remains alive.
+- Autosave-only entity-transfer durability is not established. A `PENDING` entity-chunk save skip is a source hypothesis and has not been confirmed as the cause of missing live snapshots.
+- Real-player portal, passenger, disconnect, and restart transfers still need end-to-end testing.
+- Random and redstone live checks do not prove overlapping access or race freedom. The inbox map retains empty queues for historical source keys. Unbounded dimension-key growth is unknown.
+
+
 ## 4.0.0-beta.5+mc26.2 — Worldthreader Reforked
 
 **BETA / EXPERIMENTAL. Unofficial fork. Back up your world.**
