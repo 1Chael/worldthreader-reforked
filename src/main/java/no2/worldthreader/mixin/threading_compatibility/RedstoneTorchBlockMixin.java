@@ -24,7 +24,7 @@ public class RedstoneTorchBlockMixin implements BeforeThreadingInitialization {
 
     @Override
     public void worldthreader$initBeforeThreading(MinecraftServer server) {
-        WeakHashMap<BlockGetter, List<RedstoneTorchBlock.Toggle>> newMap = new WeakHashMap<>();
+        Map<BlockGetter, List<RedstoneTorchBlock.Toggle>> newMap = java.util.Collections.synchronizedMap(new WeakHashMap<>());
         for (Level level : server.getAllLevels()) {
             newMap.put(level, RECENT_TOGGLES.get(level));
         }

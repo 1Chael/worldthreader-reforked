@@ -112,7 +112,7 @@ public abstract class MinecraftServerMixin implements MinecraftServerExtended {
     }
 
     @Inject(
-            method = {"getPackRepository", "getCommandStorage", "getCustomBossEvents", "getFunctions"},
+            method = {"getPackRepository", "getCommandStorage", "getCustomBossEvents", "getFunctions", "getRandomSequence", "getRandomSequences"},
             at = @At("HEAD")
     )
     private void avoidParallelServerDataAccess(CallbackInfoReturnable<ServerLevel> cir) {

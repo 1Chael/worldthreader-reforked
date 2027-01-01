@@ -227,7 +227,34 @@ public abstract class MinecraftServerMixin implements MinecraftServerExtended {
 	@Inject(method = "stopServer()V", at = @At("HEAD"))
 	public void shutdownThreading(CallbackInfo ci) {
 		if (this.worldThreadingManager != null) {
-			this.worldThreadingManager.terminate();
+			this.worldThreadingManager.terminateForShutdown();
+            // Wake workers blocked on server-owned chunk requests before joining them.
+            for (ServerLevel level : this.getAllLevels()) {
+                ((no2.worldthreader.common.mixin_support.interfaces.ShutdownChunkRequestsOwner) level.getChunkSource())
+                        .worldthreader$cancelPendingChunkRequests();
+            }
+            if (this.worldThreadingManager.awaitStoppedWorldThreads(3000)) {
+                try {
+                    for (ServerLevel level : this.getAllLevels()) {
+                        ((no2.worldthreader.common.mixin_support.interfaces.ServerWorldExtended) level)
+                                .worldthreader$finishReceivingTeleportedEntities(entity -> {});
+                    }
+                } finally {
+                    for (ServerLevel level : this.getAllLevels()) {
+                        ((no2.worldthreader.common.mixin_support.interfaces.ServerWorldExtended) level)
+                                .worldthreader$recoverFailedTeleports();
+                    }
+                }
+            } else {
+                throw new IllegalStateException("Worldthreader: dimension threads did not stop within 3000 ms; refusing unsafe server save");
+            }
+		}
+	}
+
+	@Inject(method = "stopServer()V", at = @At("RETURN"))
+	private void worldthreader$closeChunkRequests(CallbackInfo ci) {
+		for (ServerLevel level : this.getAllLevels()) {
+			((no2.worldthreader.common.mixin_support.interfaces.ShutdownChunkRequestsOwner) level.getChunkSource()).worldthreader$closeChunkRequests();
 		}
 	}
 

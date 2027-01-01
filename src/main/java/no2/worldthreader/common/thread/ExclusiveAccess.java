@@ -10,7 +10,7 @@ import java.util.function.Predicate;
 
 /**
  * Exclusive-access protocol, extracted without Minecraft types. The manager supplies participant
- * identity, level count, and ownership; this class owns the semaphore/lease state. No new locks.
+ * identity, level count, and ownership; this class owns the semaphore/lease state.
  */
 public final class ExclusiveAccess {
 
@@ -42,6 +42,7 @@ public final class ExclusiveAccess {
     private final Semaphore yieldingLevels = new Semaphore(0);
     private final Semaphore reacquireLevels = new Semaphore(0);
     private volatile boolean poisoned = false; // Fix B
+    private final Object publicationLock = new Object();
     private final AtomicReference<Thread> threadWithExclusiveWorldAccess = new AtomicReference<>(null);
     private volatile String acquisitionSource = null; // cheap source name only; no retained stack
     // Passive slow-wait snapshot (volatile fields only; watchdog reads, requester writes).
@@ -199,7 +200,7 @@ public final class ExclusiveAccess {
 
     public void waitForExclusiveWorldAccess(boolean noDebug) {
         FaultInjection.maybeThrow("in-exclusive-access", Thread.currentThread().getName());
-        if (this.poisoned) { return; }
+        if (this.poisoned) { throw new java.util.concurrent.CancellationException("Worldthreader exclusive access has terminated"); }
         Thread currentThread = Thread.currentThread();
         Thread thread = this.threadWithExclusiveWorldAccess.get();
 
@@ -207,9 +208,12 @@ public final class ExclusiveAccess {
             return;
         }
 
-        this.threadsRequestingExclusiveWorldAccess.getAndIncrement();
-        this.requesterStartNanos = System.nanoTime();
-        this.requesterName = currentThread.getName();
+        synchronized (this.publicationLock) {
+            if (this.poisoned) { throw new java.util.concurrent.CancellationException("Worldthreader exclusive access has terminated"); }
+            this.threadsRequestingExclusiveWorldAccess.getAndIncrement();
+            this.requesterStartNanos = System.nanoTime();
+            this.requesterName = currentThread.getName();
+        }
         if (isWorldThread(currentThread)) {
             this.yieldingLevels.release();
         }
@@ -233,14 +237,15 @@ public final class ExclusiveAccess {
             }
             if (!acquired) { expired("waitForExclusiveWorldAccess"); return; }
         }
-        if (this.poisoned) { return; }
-
-        this.requesterStartNanos = 0L;
-        this.requesterName = null;
-        this.threadWithExclusiveWorldAccess.set(currentThread);
-        this.acquisitionSource = cheapSourceName(); // cheap source name only
-        this.exclusiveAcquisitionStartNanos = System.nanoTime();
-        this.ownership.setOwner(currentThread);
+        synchronized (this.publicationLock) {
+            if (this.poisoned) { throw new java.util.concurrent.CancellationException("Worldthreader exclusive access has terminated"); }
+            this.requesterStartNanos = 0L;
+            this.requesterName = null;
+            this.threadWithExclusiveWorldAccess.set(currentThread);
+            this.acquisitionSource = cheapSourceName();
+            this.exclusiveAcquisitionStartNanos = System.nanoTime();
+            this.ownership.setOwner(currentThread);
+        }
     }
 
     private boolean acquireYielding(int toAcquire, int k, Thread currentThread) throws InterruptedException {
@@ -336,48 +341,50 @@ public final class ExclusiveAccess {
     }
 
     public void tryGiveAwayExclusiveWorldAccess() {
-        if (this.poisoned) { return; }
-        Thread thread = this.threadWithExclusiveWorldAccess.get();
-        if (thread != null && thread == Thread.currentThread()) {
+        boolean reacquire = false;
+        synchronized (this.publicationLock) {
+            if (this.poisoned) { return; }
+            Thread thread = this.threadWithExclusiveWorldAccess.get();
+            if (thread == null || thread != Thread.currentThread()) { return; }
             this.accumulateExclusiveHold();
             this.ownership.resetOwnership();
-            int threadsRequestingExclusiveAccess = this.threadsRequestingExclusiveWorldAccess.decrementAndGet();
+            int requesting = this.threadsRequestingExclusiveWorldAccess.decrementAndGet();
             this.threadWithExclusiveWorldAccess.set(null);
             this.requesterStartNanos = 0L;
             this.requesterName = null;
             this.acquisitionSource = null;
             int levelsToRelease = numberOfLevels();
-
-            if (threadsRequestingExclusiveAccess == 0) {
-                if (isWorldThread(thread)) {
-                    levelsToRelease--;
-                }
+            if (requesting == 0) {
+                if (isWorldThread(thread)) { levelsToRelease--; }
                 this.reacquireLevels.release(levelsToRelease);
-                // A requester may have registered between the decrement above and this release;
-                // move the just-released permits to yielding so that requester is not stranded.
                 if (this.threadsRequestingExclusiveWorldAccess.get() > 0) {
                     int moved = drainReacquirePermits();
-                    if (moved > 0) {
-                        this.yieldingLevels.release(moved);
-                    }
+                    if (moved > 0) { this.yieldingLevels.release(moved); }
                 }
             } else {
                 this.yieldingLevels.release(levelsToRelease);
-                if (isWorldThread(thread)) {
-                    reacquireLevel();
-                }
+                reacquire = isWorldThread(thread);
             }
         }
+        // Never hold the publication lock while waiting for another participant.
+        if (reacquire) { reacquireLevel(); }
     }
 
     /** Fix B (not hot path): poison + release so parked threads wake and exit; reset request count. No bounded reclaim. */
     public void terminate() {
-        this.accumulateExclusiveHold();
-        this.poisoned = true;
-        this.threadsRequestingExclusiveWorldAccess.set(0);
-        this.threadWithExclusiveWorldAccess.set(null);
-        this.acquisitionSource = null;
-        this.ownership.resetOwnership();
+        terminate(true);
+    }
+
+    /** Poison and wake participants without transferring ownership while workers may still be alive. */
+    public void terminate(boolean resetOwnership) {
+        synchronized (this.publicationLock) {
+            this.accumulateExclusiveHold();
+            this.poisoned = true;
+            this.threadsRequestingExclusiveWorldAccess.set(0);
+            this.threadWithExclusiveWorldAccess.set(null);
+            this.acquisitionSource = null;
+            if (resetOwnership) this.ownership.resetOwnership();
+        }
         int wake = Math.max(1, numberOfLevels());
         this.yieldingLevels.release(wake);
         this.reacquireLevels.release(wake);
