@@ -24,7 +24,10 @@ public final class HangDetector {
         if (snapshot == null || snapshot.threads() == null) return out;
         for (WorldThreadProgress p : snapshot.threads()) {
             long elapsed = nowNanos - p.lastProgressNanos();
-            if (elapsed >= NO_PROGRESS_NANOS && p.thread().getState() != Thread.State.TERMINATED) {
+            boolean pausedIdleStartOfTick = snapshot.mainThreadIdleOrPaused() && p.atStartOfTickBarrier()
+                    && "barrier-arrive".equals(p.phase());
+            if (elapsed >= NO_PROGRESS_NANOS && p.thread().getState() != Thread.State.TERMINATED
+                    && !pausedIdleStartOfTick) {
                 out.add("no-progress thread=" + p.thread().getName() + " elapsedDs=" + (elapsed / 100_000_000L)
                         + " phase=" + p.phase());
             }
