@@ -310,8 +310,13 @@ public final class WorldThreaderCommand {
                                 .getBytes(java.nio.charset.StandardCharsets.UTF_8));
             }
             if (debugDir != null && java.nio.file.Files.isDirectory(debugDir)) {
+                java.nio.file.Path destination = zip.toAbsolutePath().normalize();
                 try (var stream = java.nio.file.Files.walk(debugDir)) {
-                    for (java.nio.file.Path f : stream.filter(java.nio.file.Files::isRegularFile).sorted().toList()) {
+                    for (java.nio.file.Path f : stream
+                            .filter(java.nio.file.Files::isRegularFile)
+                            .filter(path -> !path.toAbsolutePath().normalize().equals(destination))
+                            .filter(path -> !isReportArchive(path))
+                            .sorted().toList()) {
                         String name = "debug/" + debugDir.relativize(f).toString().replace('\\', '/');
                         byte[] bytes;
                         String fn = f.getFileName().toString().toLowerCase(java.util.Locale.ROOT);
@@ -326,6 +331,11 @@ public final class WorldThreaderCommand {
                 }
             }
         }
+    }
+
+    private static boolean isReportArchive(java.nio.file.Path path) {
+        String name = path.getFileName().toString().toLowerCase(java.util.Locale.ROOT);
+        return name.startsWith("report-") && name.endsWith(".zip");
     }
 
     private static void writeEntry(java.util.zip.ZipOutputStream out, String name, byte[] bytes) throws java.io.IOException {
