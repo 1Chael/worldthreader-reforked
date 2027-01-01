@@ -50,4 +50,28 @@ class ReportZipTest {
             assertFalse(diag.contains("198.51.100.23"), diag);
         }
     }
+
+    @Test @Timeout(value = 10, unit = TimeUnit.SECONDS)
+    void successiveReportsExcludeTheirOwnAndPreviousArchives(@TempDir Path dir) throws Exception {
+        Path debug = dir.resolve("debug/worldthreader");
+        Files.createDirectories(debug);
+        Files.writeString(debug.resolve("diag.txt"), "diagnostic\n");
+        Path latest = dir.resolve("logs/latest.log");
+        Files.createDirectories(latest.getParent());
+        Files.writeString(latest, "latest\n");
+
+        Path first = debug.resolve("report-first.zip");
+        WorldThreaderCommand.writeReport(first, debug, latest, "versions-v1", "mods-v1");
+        try (ZipFile zf = new ZipFile(first.toFile())) {
+            assertNull(zf.getEntry("debug/report-first.zip"), "a report must not include itself");
+        }
+
+        Path second = debug.resolve("report-second.zip");
+        WorldThreaderCommand.writeReport(second, debug, latest, "versions-v2", "mods-v2");
+        try (ZipFile zf = new ZipFile(second.toFile())) {
+            assertNull(zf.getEntry("debug/report-first.zip"), "a report must not include prior reports");
+            assertNull(zf.getEntry("debug/report-second.zip"), "a report must not include itself");
+            assertNotNull(zf.getEntry("debug/diag.txt"));
+        }
+    }
 }
