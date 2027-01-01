@@ -57,13 +57,13 @@ public abstract class ServerLevelMixin extends Level implements ServerWorldExten
         Set<ResourceKey<Level>> levelKeys = this.getServer().levelKeys();
         for (ResourceKey<Level> source : levelKeys) {
             List<TeleportedEntityInfo> teleportedEntityList = this.receivedEntities.drain(source);
-            for (TeleportedEntityInfo teleportedEntity : teleportedEntityList) {
+            this.receivedEntities.processDrained(source, teleportedEntityList, teleportedEntity -> {
                 try {
                     DimensionChangeHelper.nonPassengerArriveInWorld(teleportedEntity, teleportedEntity.oldEntityObject(), (ServerLevel) (Object) this, (ServerLevel) teleportedEntity.oldEntityObject().level(), entityAdditionalTickConsumer);
                 } catch (Exception e) {
                     throw new IllegalStateException("Worldthreader: Failed to receive teleported entity: " + teleportedEntity + " in dimension " + this.dimension() + "!", e);
                 }
-            }
+            });
         }
     }
 
