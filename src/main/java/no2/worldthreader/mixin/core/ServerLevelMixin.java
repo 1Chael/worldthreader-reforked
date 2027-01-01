@@ -78,7 +78,8 @@ public abstract class ServerLevelMixin extends Level {
             method = "tick(Ljava/util/function/BooleanSupplier;)V",
             at = @At(
                     value = "INVOKE",
-                    target = "Lnet/minecraft/util/profiling/ProfilerFiller;push(Ljava/lang/String;)V"
+                    target = "Lnet/minecraft/util/profiling/ProfilerFiller;push(Ljava/lang/String;)V",
+                    ordinal = 0
             ),
             slice = @Slice(
                     from = @At(value = "INVOKE", target = "Lnet/minecraft/server/level/ServerLevel;tickTime()V"),
