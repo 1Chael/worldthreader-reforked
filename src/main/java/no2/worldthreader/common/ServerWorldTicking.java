@@ -55,6 +55,8 @@ public class ServerWorldTicking {
                     if (worldThreadingManager.tickBarrier(false) < 0) {
                         continueMultithreading = false;
                     }
+                    // Scratch-only liveness probe.
+                    FaultInjection.maybeHang("after-end-barrier", serverWorld.dimension().identifier().toString());
                 }
             }
         } catch (Throwable t) {
