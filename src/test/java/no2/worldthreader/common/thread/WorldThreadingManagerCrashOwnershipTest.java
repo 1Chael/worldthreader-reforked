@@ -12,6 +12,7 @@ import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Phaser;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -95,15 +96,98 @@ class WorldThreadingManagerCrashOwnershipTest {
     }
 
     @Test
-    void handleCrashRestoresServerThreadOwnership() {
+    void shutdownDoesNotRestoreOwnershipUntilWorkersHaveStopped() throws Exception {
+        CountDownLatch parked = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        Thread worker = new Thread(() -> {
+            parked.countDown();
+            try { release.await(); } catch (InterruptedException ignored) { Thread.currentThread().interrupt(); }
+        }, "test-shutdown-world-thread");
+        WorldThreadSet worlds = new WorldThreadSet();
+        worlds.register(worker, null, new ThreadOwnedObject[]{this.level, this.chunkCache});
+        setField("worldThreadSet", worlds);
+        leaveOwnedObjectsOnWorldThread();
+        worker.start();
+        assertTrue(parked.await(1, java.util.concurrent.TimeUnit.SECONDS));
+
+        this.manager.terminateForShutdown();
+        assertSame(this.worldThread, this.chunkCache.worldthreader$getOwningThread(),
+                "server ownership must not be published while worker is still alive");
+        assertFalse(this.manager.awaitStoppedWorldThreads(25));
+        assertSame(this.worldThread, this.chunkCache.worldthreader$getOwningThread());
+
+        release.countDown();
+        worker.join(1000);
+        assertTrue(this.manager.awaitStoppedWorldThreads(100));
+        assertOwnedObjectsOnServerThread();
+    }
+
+    @Test
+    void handleCrashDefersOwnershipUntilWorkersHaveStopped() {
         leaveOwnedObjectsOnWorldThread();
         this.manager.handleCrash(CrashReport.forThrowable(new Exception("test"), "test"));
+        assertSame(this.worldThread, this.chunkCache.worldthreader$getOwningThread(),
+                "crash handling must not restore server ownership before the join path");
+        assertTrue(this.manager.awaitStoppedWorldThreads(100));
         assertOwnedObjectsOnServerThread();
         c2meStyleMimicMainThreadSave(this.chunkCache); // test-only mimic
     }
 
     @Test
-    void barrierExpiredRestoresServerThreadOwnership() throws ReflectiveOperationException {
+    void crashDoesNotRestoreOwnershipWhileWorkerIsAlive() throws Exception {
+        CountDownLatch parked = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        Thread worker = new Thread(() -> {
+            parked.countDown();
+            try { release.await(); } catch (InterruptedException ignored) { Thread.currentThread().interrupt(); }
+        }, "test-crashing-world-thread");
+        WorldThreadSet worlds = new WorldThreadSet();
+        worlds.register(worker, null, new ThreadOwnedObject[]{this.level, this.chunkCache});
+        setField("worldThreadSet", worlds);
+        leaveOwnedObjectsOnWorldThread();
+        worker.start();
+        assertTrue(parked.await(1, java.util.concurrent.TimeUnit.SECONDS));
+
+        this.manager.handleCrash(CrashReport.forThrowable(new Exception("test"), "test"));
+        assertSame(this.worldThread, this.chunkCache.worldthreader$getOwningThread());
+        assertFalse(this.manager.awaitStoppedWorldThreads(25));
+        assertSame(this.worldThread, this.chunkCache.worldthreader$getOwningThread());
+
+        release.countDown();
+        worker.join(1000);
+        assertTrue(this.manager.awaitStoppedWorldThreads(100));
+        assertOwnedObjectsOnServerThread();
+    }
+
+    @Test
+    void crashReportWaitKeepsOwnershipAwayFromServerWhenWorkerWillNotStop() throws Exception {
+        CountDownLatch parked = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        Thread worker = new Thread(() -> {
+            parked.countDown();
+            try { release.await(); } catch (InterruptedException ignored) { Thread.currentThread().interrupt(); }
+        }, "test-unresponsive-crash-world-thread");
+        WorldThreadSet worlds = new WorldThreadSet();
+        worlds.register(worker, null, new ThreadOwnedObject[]{this.level, this.chunkCache});
+        setField("worldThreadSet", worlds);
+        leaveOwnedObjectsOnWorldThread();
+        worker.start();
+        assertTrue(parked.await(1, java.util.concurrent.TimeUnit.SECONDS));
+
+        this.manager.handleCrash(CrashReport.forThrowable(new Exception("test"), "test"));
+        assertThrows(net.minecraft.ReportedException.class, this.manager::throwCrashIfPresent);
+        assertTrue(worker.isAlive());
+        assertSame(this.worldThread, this.chunkCache.worldthreader$getOwningThread(),
+                "crash report path must not grant server ownership while the worker remains alive");
+
+        release.countDown();
+        worker.join(1000);
+        assertTrue(this.manager.awaitStoppedWorldThreads(100));
+        assertOwnedObjectsOnServerThread();
+    }
+
+    @Test
+    void barrierExpiredDefersOwnershipUntilWorkersHaveStopped() throws ReflectiveOperationException {
         leaveOwnedObjectsOnWorldThread();
         Method barrierExpired = WorldThreadingManager.class.getDeclaredMethod("barrierExpired", Phaser.class, String.class);
         barrierExpired.setAccessible(true);
@@ -113,6 +197,9 @@ class WorldThreadingManagerCrashOwnershipTest {
         } catch (InvocationTargetException expected) {
             assertInstanceOf(RuntimeException.class, expected.getCause());
         }
+        assertSame(this.worldThread, this.chunkCache.worldthreader$getOwningThread(),
+                "barrier timeout must not publish server ownership before workers stop");
+        assertTrue(this.manager.awaitStoppedWorldThreads(100));
         assertOwnedObjectsOnServerThread();
         c2meStyleMimicMainThreadSave(this.chunkCache); // test-only mimic
     }
@@ -124,6 +211,31 @@ class WorldThreadingManagerCrashOwnershipTest {
         ThreadHelper.swapOnMultithreadTickEnd(this.serverThread, this.worldThread, owned);
         assertOwnedObjectsOnServerThread();
         c2meStyleMimicMainThreadSave(this.chunkCache); // test-only mimic
+    }
+
+    @Test
+    void shutdownWaitFailsClosedWhenWorkerRemainsAlive() throws Exception {
+        CountDownLatch parked = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        Thread worker = new Thread(() -> {
+            parked.countDown();
+            try { release.await(); } catch (InterruptedException ignored) { Thread.currentThread().interrupt(); }
+        }, "test-hung-world-thread");
+        WorldThreadSet worlds = new WorldThreadSet();
+        worlds.register(worker, null, new ThreadOwnedObject[]{this.level, this.chunkCache});
+        setField("worldThreadSet", worlds);
+        worker.start();
+        assertTrue(parked.await(1, java.util.concurrent.TimeUnit.SECONDS));
+
+        long start = System.nanoTime();
+        assertFalse(this.manager.awaitStoppedWorldThreads(25), "a live worker must block save recovery");
+        long elapsedMillis = java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start);
+        assertTrue(elapsedMillis < 500, "timeout should be bounded; elapsed=" + elapsedMillis + " ms");
+        assertTrue(worker.isAlive());
+
+        release.countDown();
+        worker.join(1000);
+        assertFalse(worker.isAlive());
     }
 
     /** Test-only C2ME `Thread.currentThread() == mainThread` mimic for a main-thread save. */
