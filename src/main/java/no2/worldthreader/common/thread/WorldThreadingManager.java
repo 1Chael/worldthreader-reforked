@@ -694,7 +694,6 @@ public class WorldThreadingManager implements ExclusiveAccess.Ownership {
 		try { if (this.watchdog != null) this.watchdog.reportNow(message); } catch (Throwable ignored) {}
 		java.util.concurrent.TimeoutException timeout = new java.util.concurrent.TimeoutException(message);
 		this.safeHandleCrash(CrashReport.forThrowable(timeout, "Worldthreader bounded wait expired"), timeout);
-		restoreOwnershipToServerThread();
 		throw new RuntimeException(message, timeout);
 	}
 
@@ -713,11 +712,44 @@ public class WorldThreadingManager implements ExclusiveAccess.Ownership {
 	}
 
 	public void terminate() {
+		terminate(true);
+	}
+
+	/** Stop worker protocols without restoring server ownership until every worker has exited. */
+	public void terminateForShutdown() {
+		terminate(false);
+	}
+
+	private void terminate(boolean restoreOwnership) {
 		this.tickBarrier.forceTermination();
 		this.withinTickBarrier.forceTermination();
-		this.exclusiveAccess.terminate(); // Fix B
-		restoreOwnershipToServerThread();
+		this.exclusiveAccess.terminate(restoreOwnership); // Fix B
+		if (restoreOwnership) restoreOwnershipToServerThread();
 	}
+
+    /** Wait for terminated dimension workers before recovering their pending transfers. */
+    public boolean awaitStoppedWorldThreads(long timeoutMillis) {
+        final long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.MILLISECONDS.toNanos(timeoutMillis);
+        final boolean[] stopped = {true};
+        this.worldThreadSet.forEach((thread, level) -> {
+            if (thread == Thread.currentThread()) { stopped[0] = false; return; }
+            while (thread.isAlive()) {
+                long remaining = deadline - System.nanoTime();
+                if (remaining <= 0) { stopped[0] = false; break; }
+                try {
+                    long millis = java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(remaining);
+                    int nanos = (int) (remaining - java.util.concurrent.TimeUnit.MILLISECONDS.toNanos(millis));
+                    thread.join(millis, nanos);
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    stopped[0] = false;
+                    break;
+                }
+            }
+        });
+        if (stopped[0]) restoreOwnershipToServerThread();
+        return stopped[0];
+    }
 
 	public void threadingSafePoint() {
 		this.tryGiveAwayExclusiveWorldAccess();
@@ -903,12 +935,11 @@ public class WorldThreadingManager implements ExclusiveAccess.Ownership {
 			this.tickBarrier.forceTermination(); //Destroy the tick barrier to prevent all threads from entering a new tick and to wake up the main thread.
             //The main thread will call throwCrashReportIfPresent()
 			this.withinTickBarrier.forceTermination();
-			this.exclusiveAccess.terminate(); // Fix B
+			this.exclusiveAccess.terminate(false); // Defer ownership restoration until worker join completes.
 		} else {
 			try { this.worldthreader$markFailed(Thread.currentThread(), crashReport.getException()); } catch (Throwable ignored) {}
 			this.crashReport.addCategory("Crashing while already crashing").setDetail("Crash Report", crashReport);
 		}
-		restoreOwnershipToServerThread();
 	}
 
 	public void throwCrashIfPresent() {
@@ -932,6 +963,7 @@ public class WorldThreadingManager implements ExclusiveAccess.Ownership {
 				}
 				return !thread.isAlive();
 			});
+			if (this.worldThreadSet.isEmpty()) restoreOwnershipToServerThread();
 
 			// read-only per-thread health in crash reports
 			try {
